@@ -77,8 +77,9 @@ function prepare(data) {
     g.main = (lines.length ? lines : g.ways).reduce((a, b) => (b.st.L > a.st.L ? b : a));
     const cnt = {}; for (const w of g.ways) cnt[w.diff.key] = (cnt[w.diff.key] || 0) + w.st.L;
     g.diff = g.ways.find((w) => w.diff.key === Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]).diff;
-    const names = g.ways.map((w) => w.name).filter(Boolean);
-    g.name = names.sort((a, b) => names.filter((x) => x === b).length - names.filter((x) => x === a).length)[0] || (g.num ? `Pista ${g.num}` : 'Pista sem número');
+    // nome: o da área da pista (costuma ser o nome completo), senão o do trecho mais longo
+    const byLen = [...g.ways].sort((a, b) => (b.area - a.area) || (b.st.L - a.st.L));
+    g.name = byLen.find((w) => w.name)?.name || (g.num ? `Pista ${g.num}` : 'Pista sem número');
   }
   state.lifts = data.lifts;
 }
@@ -197,7 +198,8 @@ function renderPanel(g, p) {
   const n = notes(st, p.tags);
   const sub = p.num?.sub && p.num.sub !== g.num ? ` · trecho ${esc(p.num.sub)}` : '';
   const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
-  const chips = g.ways.length > 1 ? `<div class="chips">${g.ways.map((w) =>
+  const chipWays = g.ways.filter((w) => w.st.L >= 150 || w.id === p.id);
+  const chips = chipWays.length > 1 ? `<div class="chips">${chipWays.map((w) =>
     `<button data-id="${w.id}" class="${w.id === p.id ? 'on' : ''}">${esc(w.num?.sub || g.num || '')}${w.area ? ' (área)' : ''} · ${fmt.km(w.st.L)}</button>`).join('')}</div>` : '';
   const distTotal = st.dist.reduce((a, b) => a + b, 0) || 1;
   $('#panelBody').innerHTML = `
@@ -242,7 +244,7 @@ function renderPanel(g, p) {
       </table>
       <p class="small muted">A cor vem da inclinação máxima da pista, não da média.</p>
     </details>
-    <p class="source">Traçado: OpenStreetMap (via ${p.area ? 'linha central da área da pista' : 'linha da pista'}). Altitudes: swisstopo swissALTI3D, a cada 10 m; inclinação por trechos de 20 m. Em pista larga, a sua linha pode mudar alguns pontos percentuais.</p>`;
+    <p class="source">Traçado: OpenStreetMap (via ${p.area ? 'linha central da área da pista' : 'linha da pista'}). Altitudes: swisstopo swissALTI3D, a cada 10 m; inclinação por trechos de 50 m (20 m em pistas curtas). Em pista larga, a sua linha pode mudar alguns pontos percentuais.</p>`;
   const panel = $('#panel'); panel.hidden = false;
   $('#favToggle').onclick = () => toggleFav(g.key);
   for (const b of panel.querySelectorAll('.chips button')) b.onclick = () => select(g.key, +b.dataset.id);

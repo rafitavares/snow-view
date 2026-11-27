@@ -85,10 +85,10 @@ export function stats(prof) {
     return { pct: best, at: pos };
   };
   // segmentos de 20 m para colorir mapa e gráfico
-  const segs = [], SEG = 20;
+  const segs = [], SEG = L >= 400 ? 50 : 20;
   for (let x = 0; x < L - 1e-6; x += SEG) {
     const x2 = Math.min(L, x + SEG);
-    if (x2 - x < 4 && segs.length) { segs.at(-1).d1 = x2; continue; }
+    if (x2 - x < SEG / 3 && segs.length) { segs.at(-1).d1 = x2; continue; }
     segs.push({ d0: x, d1: x2, g: (at(x) - at(x2)) / (x2 - x) * 100 });
   }
   const dist = SLOPE_CLASSES.map(() => 0);

@@ -1,5 +1,5 @@
 // Snow View — funciona offline: guarda o app e os pedaços de mapa que você já viu.
-const APP = 'snowview-app-v1';
+const APP = 'snowview-app-v2';
 const TILES = 'snowview-tiles-v1';
 const MAX_TILES = 3000;
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/builder.js', 'js/analysis.js', 'resorts.json', 'manifest.webmanifest', 'icon.svg',
