@@ -4,7 +4,7 @@ Interactive ski piste map with the slope profile of every piste, drawn on top of
 
 **Open the app:** https://rafitavares.github.io/snow-view/
 
-Resorts: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybrig**, **Davos Klosters – Parsenn**, **Davos – Jakobshorn** and, in Germany, **Wurmberg – Braunlage**. Pick the resort in the menu next to the Snow View name.
+Resorts: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybrig**, **Davos Klosters – Parsenn**, **Davos – Jakobshorn**, **Arosa Lenzerheide** and, in Germany, **Wurmberg – Braunlage**. Pick the resort in the menu next to the Snow View name.
 
 ## What it does
 

@@ -195,5 +195,41 @@
         "url": "https://www.braunlage.de/en/poi/skiing-area-wurmberg"
       }
     ]
+  },
+  {
+    "id": "arosa",
+    "name": "Arosa Lenzerheide",
+    "country": "CH",
+    "bbox": [
+      9.5,
+      46.68,
+      9.72,
+      46.81
+    ],
+    "center": [
+      46.77,
+      9.62
+    ],
+    "zoom": 13,
+    "view": [
+      [
+        46.755,
+        9.615
+      ],
+      [
+        46.8,
+        9.7
+      ]
+    ],
+    "official": [
+      {
+        "label": "Official Arosa Lenzerheide piste map (PDF)",
+        "url": "https://lenzerheide.com/2-pdf/03_bergbahnen/winter/panoramakarten/pistenplan-arosa-lenzerheide-en.pdf"
+      },
+      {
+        "label": "Official Arosa Lenzerheide website",
+        "url": "https://www.arosalenzerheide.swiss"
+      }
+    ]
   }
 ]
