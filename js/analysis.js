@@ -126,10 +126,11 @@ const dg = (x) => deg(x).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) +
 export function notes(st, tags) {
   const diff = difficultyOf(tags), groom = groomingOf(tags), out = [];
   const m100 = st.max100.pct, m50 = st.max50.pct;
+  const pl = (x) => (Math.abs(x - (diff.limit ?? 0)) < 1.5 ? x.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : pc(x));
   if (diff.limit != null) {
-    if (m100 > diff.limit) out.push({ kind: 'warn', text: `Tem ~100 m a ${pc(m100)} (${dg(m100)}), acima do limite de ${diff.limit}% da pista ${diff.name.toLowerCase()}. A norma suíça tolera trechos curtos assim; trate como um pedaço de pista mais difícil.` });
-    else if (m50 > diff.limit) out.push({ kind: 'warn', text: `Um trecho curto (~50 m) chega a ${pc(m50)} (${dg(m50)}), acima do limite de ${diff.limit}% da cor. O resto fica dentro da norma.` });
-    else out.push({ kind: 'ok', text: `Dentro do limite da pista ${diff.name.toLowerCase()} (até ${diff.limit}%): o trecho mais forte de 100 m tem ${pc(m100)}.` });
+    if (m100 > diff.limit) out.push({ kind: 'warn', text: `Tem ~100 m a ${pl(m100)} (${dg(m100)}), acima do limite de ${diff.limit}% da pista ${diff.name.toLowerCase()}. A norma suíça tolera trechos curtos assim; trate como um pedaço de pista mais difícil.` });
+    else if (m50 > diff.limit) out.push({ kind: 'warn', text: `Um trecho curto (~50 m) chega a ${pl(m50)} (${dg(m50)}), acima do limite de ${diff.limit}% da cor. O resto fica dentro da norma.` });
+    else out.push({ kind: 'ok', text: `Dentro do limite da pista ${diff.name.toLowerCase()} (até ${diff.limit}%): o trecho mais forte de 100 m tem ${pl(m100)}.` });
   }
   if (diff.key === 'yellow') out.push({ kind: 'info', text: 'Rota amarela: marcada e protegida contra avalanches, mas não é preparada nem patrulhada no fim do dia como uma pista. Neve natural, pode ter pedras e bossas.' });
   for (const r of st.steep.slice(0, 3)) out.push({ kind: 'warn', text: `Trecho íngreme de ${km(r.d1 - r.d0)} a ${pc(r.g)} (${dg(r.g)}) entre ${km(r.d0)} e ${km(r.d1)} do topo.` });
