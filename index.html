@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -14,78 +14,78 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div id="map" aria-label="Mapa das pistas"></div>
+<div id="map" aria-label="Piste map"></div>
 
 <header class="bar">
-  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 6 3-4 6 11z"/></svg><b>Snow View</b><select id="resortSel" aria-label="Estação de esqui"></select></div>
-  <div class="search"><input id="q" type="search" placeholder="Buscar pista (nº ou nome)" autocomplete="off" aria-label="Buscar pista"><ul id="results" hidden></ul></div>
-  <button id="favBtn" class="btn" aria-label="Favoritos"><svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg><span id="favCount">0</span></button>
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 6 3-4 6 11z"/></svg><b>Snow View</b><select id="resortSel" aria-label="Ski resort"></select></div>
+  <div class="search"><input id="q" type="search" placeholder="Search piste (no. or name)" autocomplete="off" aria-label="Search piste"><ul id="results" hidden></ul></div>
+  <button id="favBtn" class="btn" aria-label="Favourites"><svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg><span id="favCount">0</span></button>
 </header>
 
 <div class="tools">
-  <div class="seg" role="radiogroup" aria-label="Cor das pistas">
-    <button data-color="difficulty" class="on">Dificuldade</button>
-    <button data-color="slope">Inclinação</button>
+  <div class="seg" role="radiogroup" aria-label="Piste colouring">
+    <button data-color="difficulty" class="on">Difficulty</button>
+    <button data-color="slope">Slope</button>
   </div>
-  <details class="layers filters"><summary>Filtros<span id="fbadge" class="fbadge" hidden></span></summary>
-    <div class="fsec"><b>Cor da pista</b>
+  <details class="layers filters"><summary>Filters<span id="fbadge" class="fbadge" hidden></span></summary>
+    <div class="fsec"><b>Piste colour</b>
       <div class="fchips">
-        <label><input type="checkbox" data-diff="blue" checked><i style="background:#1f6fd1"></i>Azul</label>
-        <label><input type="checkbox" data-diff="red" checked><i style="background:#d7262e"></i>Vermelha</label>
-        <label><input type="checkbox" data-diff="black" checked><i style="background:#151515"></i>Preta</label>
-        <label><input type="checkbox" data-diff="yellow" checked><i style="background:#f0c419"></i>Amarela</label>
+        <label><input type="checkbox" data-diff="blue" checked><i style="background:#1f6fd1"></i>Blue</label>
+        <label><input type="checkbox" data-diff="red" checked><i style="background:#d7262e"></i>Red</label>
+        <label><input type="checkbox" data-diff="black" checked><i style="background:#151515"></i>Black</label>
+        <label><input type="checkbox" data-diff="yellow" checked><i style="background:#f0c419"></i>Yellow</label>
       </div>
     </div>
-    <div class="fsec"><b>Inclinação máxima</b> <output id="slopeOut">sem limite</output>
-      <input type="range" id="slope" min="10" max="50" step="1" value="50" aria-label="Inclinação máxima em trechos de 100 m">
-      <p class="small muted">Mede o trecho mais forte de 100 m de cada pista, não a cor. Assim uma azul com rampa forte também sai.</p>
+    <div class="fsec"><b>Maximum slope</b> <output id="slopeOut">no limit</output>
+      <input type="range" id="slope" min="10" max="50" step="1" value="50" aria-label="Maximum slope over 100 m stretches">
+      <p class="small muted">Uses the steepest 100 m stretch of each piste, not its colour, so a blue run with a steep pitch is filtered out too.</p>
     </div>
     <div class="fsec">
-      <label class="snowtoggle"><input type="checkbox" id="snowOnly"> <b>Só as melhores para snowboard</b></label>
-      <p class="small muted">Nota 70+ de 100: inclinação moderada, sem subidas, poucos planos, descida constante, preparada e, quando o mapa informa, larga.</p>
+      <label class="snowtoggle"><input type="checkbox" id="snowOnly"> <b>Best for snowboarding only</b></label>
+      <p class="small muted">Score 70+ out of 100: moderate slope, no uphills, few flats, steady descent, groomed and, where the map says so, wide.</p>
     </div>
     <p id="fsummary" class="small"></p>
-    <button id="fclear" class="link">Limpar filtros</button>
-    <div class="fsec"><b>Top 10 para snowboard nesta estação</b><ol id="snowTop"></ol></div>
+    <button id="fclear" class="link">Clear filters</button>
+    <div class="fsec"><b>Top 10 for snowboarding here</b><ol id="snowTop"></ol></div>
   </details>
-  <details class="layers official"><summary>Mapa oficial</summary>
-    <p class="small muted" style="margin:4px 0 6px;max-width:260px">Mapa da própria estação, para consulta. Abre no site dela.</p>
+  <details class="layers official"><summary>Official map</summary>
+    <p class="small muted" style="margin:4px 0 6px;max-width:260px">The resort's own piste map, for reference. Opens on its website.</p>
     <ul id="officialList"></ul>
   </details>
-  <details class="layers"><summary>Camadas</summary>
-    <label><input type="radio" name="base" value="winter" checked> Carta de inverno</label>
-    <label><input type="radio" name="base" value="color"> Carta nacional</label>
-    <label><input type="radio" name="base" value="image"> Foto aérea</label>
+  <details class="layers"><summary>Layers</summary>
+    <label><input type="radio" name="base" value="winter" checked> Winter map</label>
+    <label><input type="radio" name="base" value="color"> National map</label>
+    <label><input type="radio" name="base" value="image"> Aerial photo</label>
     <hr>
-    <label id="steepRow"><input type="checkbox" id="steepLayer"> Encostas acima de 30°</label>
-    <label><input type="checkbox" id="liftLayer" checked> Teleféricos</label>
-    <label><input type="checkbox" id="onlyFav"> Só favoritas</label>
+    <label id="steepRow"><input type="checkbox" id="steepLayer"> Slopes steeper than 30°</label>
+    <label><input type="checkbox" id="liftLayer" checked> Lifts</label>
+    <label><input type="checkbox" id="onlyFav"> Favourites only</label>
     <hr>
-    <button id="rebuild" class="link">Atualizar dados da estação</button>
+    <button id="rebuild" class="link">Refresh resort data</button>
   </details>
 </div>
 
 <aside id="panel" class="panel" hidden aria-live="polite">
-  <button class="grip" id="grip" aria-label="Expandir ou recolher"></button>
-  <button class="close" id="close" aria-label="Fechar">×</button>
+  <button class="grip" id="grip" aria-label="Expand or collapse"></button>
+  <button class="close" id="close" aria-label="Close">×</button>
   <div id="panelBody"></div>
 </aside>
 
 <div id="legend" class="legend"></div>
 
 <aside id="favs" class="drawer" hidden>
-  <div class="drawer-head"><h2>Favoritas</h2><button class="close" id="favClose" aria-label="Fechar">×</button></div>
-  <p class="muted small">Pistas marcadas ficam com borda dourada no mapa. Ficam salvas neste aparelho.</p>
+  <div class="drawer-head"><h2>Favourites</h2><button class="close" id="favClose" aria-label="Close">×</button></div>
+  <p class="muted small">Starred pistes get a gold outline on the map. They are saved on this device.</p>
   <ul id="favList"></ul>
 </aside>
 
 <div id="loading" class="loading" hidden>
   <div class="card">
-    <h2>Preparando <span id="lname">a estação</span></h2>
-    <p id="lmsg" class="muted">Buscando pistas no OpenStreetMap…</p>
+    <h2>Preparing <span id="lname">the resort</span></h2>
+    <p id="lmsg" class="muted">Fetching pistes from OpenStreetMap…</p>
     <div class="bar-track"><div id="lbar"></div></div>
-    <p class="muted small">Isso só acontece na primeira vez. Depois os dados ficam guardados no aparelho.</p>
-    <button id="retry" class="btn" hidden style="box-shadow:none">Tentar de novo</button>
+    <p class="muted small">This only happens the first time. After that the data is stored on this device.</p>
+    <button id="retry" class="btn" hidden style="box-shadow:none">Try again</button>
   </div>
 </div>
 

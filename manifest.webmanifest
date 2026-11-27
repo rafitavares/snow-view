@@ -1,12 +1,12 @@
 {
   "name": "Snow View",
   "short_name": "Snow View",
-  "description": "Mapa de pistas com perfil de inclinação, sobre a carta da swisstopo.",
+  "description": "Interactive piste map with slope profiles on official topographic maps.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f4f7fa",
   "theme_color": "#14202c",
-  "lang": "pt-BR",
+  "lang": "en",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},

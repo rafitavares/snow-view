@@ -16,11 +16,11 @@
     "zoom": 13,
     "official": [
       {
-        "label": "Pistenplan oficial LAAX (PDF, temporada 2023/24)",
+        "label": "Official LAAX piste map (PDF, 2023/24 season)",
         "url": "https://laax.com/wp-content/uploads/2024/04/Pistenplan_2023-24_DE-EN_520x300_WEB.pdf"
       },
       {
-        "label": "Site oficial LAAX",
+        "label": "Official LAAX website",
         "url": "https://www.laax.com/en"
       }
     ]
@@ -42,11 +42,11 @@
     "zoom": 13,
     "official": [
       {
-        "label": "Pistenplan oficial Flumserberg (PDF, temporada 2025/26)",
+        "label": "Official Flumserberg piste map (PDF, 2025/26 season)",
         "url": "https://www.flumserberg.ch/download_3817?locale=en"
       },
       {
-        "label": "Site oficial Flumserberg",
+        "label": "Official Flumserberg website",
         "url": "https://www.flumserberg.ch"
       }
     ]
@@ -68,11 +68,11 @@
     "zoom": 14,
     "official": [
       {
-        "label": "Prospecto 2025 com Pistenplan (PDF)",
+        "label": "2025 brochure with piste map (PDF)",
         "url": "https://www.brunnialpthal.ch/download/2025%20Prospekt%20Brunni-Alpthal.pdf"
       },
       {
-        "label": "Site oficial Brunni-Alpthal",
+        "label": "Official Brunni-Alpthal website",
         "url": "https://www.brunnialpthal.ch"
       }
     ]
@@ -104,11 +104,11 @@
     ],
     "official": [
       {
-        "label": "Prospecto de inverno região Ybrig 2025/26 (PDF)",
+        "label": "Ybrig region winter brochure 2025/26 (PDF)",
         "url": "https://www.ybrig.ch/wp-content/uploads/Region_Ybrig_Winterprospekt_2025-2026.pdf"
       },
       {
-        "label": "Site oficial Hoch-Ybrig (Pistenplan)",
+        "label": "Official Hoch-Ybrig website (piste map)",
         "url": "https://www.hoch-ybrig.ch"
       }
     ]
@@ -130,11 +130,11 @@
     "zoom": 13,
     "official": [
       {
-        "label": "Pistenplan oficial Davos Klosters (PDF)",
+        "label": "Official Davos Klosters piste map (PDF)",
         "url": "https://www.davosklostersmountains.ch/archiv/dkm/dokumente/karten/Pistenplan-DKM.pdf"
       },
       {
-        "label": "Site oficial Davos Klosters Mountains",
+        "label": "Official Davos Klosters Mountains website",
         "url": "https://www.davosklostersmountains.ch"
       }
     ]
@@ -156,11 +156,11 @@
     "zoom": 14,
     "official": [
       {
-        "label": "Pistenplan oficial Davos Klosters (PDF)",
+        "label": "Official Davos Klosters piste map (PDF)",
         "url": "https://www.davosklostersmountains.ch/archiv/dkm/dokumente/karten/Pistenplan-DKM.pdf"
       },
       {
-        "label": "Site oficial Davos Klosters Mountains",
+        "label": "Official Davos Klosters Mountains website",
         "url": "https://www.davosklostersmountains.ch"
       }
     ]
@@ -183,15 +183,15 @@
     "zoom": 14,
     "official": [
       {
-        "label": "Pistenplan Wurmberg 2026/27 (skiresort.ch)",
+        "label": "Wurmberg piste map 2026/27 (skiresort.ch)",
         "url": "https://www.skiresort.ch/skigebiet/wurmberg-braunlage/pistenplan/"
       },
       {
-        "label": "Site oficial Wurmbergseilbahn",
+        "label": "Official Wurmbergseilbahn website",
         "url": "https://www.wurmberg-seilbahn.de"
       },
       {
-        "label": "Wurmberg no site de turismo de Braunlage",
+        "label": "Wurmberg on the Braunlage tourism website",
         "url": "https://www.braunlage.de/en/poi/skiing-area-wurmberg"
       }
     ]

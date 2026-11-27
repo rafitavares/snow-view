@@ -13,19 +13,19 @@ const store = {
 };
 
 const WMTS = (layer, ext = 'jpeg') => `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${ext}`;
-const ATTR = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a> · pistas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const OSM_ATTR = 'pistas e mapa © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const ATTR = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a> · pistes © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const OSM_ATTR = 'pistes and map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 // Suíça: cartas da swisstopo. Outros países: OpenTopoMap, OpenStreetMap e foto aérea da Esri.
 const BASE_SETS = {
   CH: {
-    winter: ['Carta de inverno', () => L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR })],
-    color: ['Carta nacional', () => L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR })],
-    image: ['Foto aérea', () => L.tileLayer(WMTS('ch.swisstopo.swissimage'), { crossOrigin: 'anonymous', maxNativeZoom: 19, maxZoom: 19, attribution: ATTR })],
+    winter: ['Winter map', () => L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR })],
+    color: ['National map', () => L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR })],
+    image: ['Aerial photo', () => L.tileLayer(WMTS('ch.swisstopo.swissimage'), { crossOrigin: 'anonymous', maxNativeZoom: 19, maxZoom: 19, attribution: ATTR })],
   },
   INT: {
-    winter: ['Carta topográfica', () => L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: 'mapa © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA) · ' + OSM_ATTR })],
+    winter: ['Topographic map', () => L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: 'map © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA) · ' + OSM_ATTR })],
     color: ['OpenStreetMap', () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 19, attribution: OSM_ATTR })],
-    image: ['Foto aérea', () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 19, attribution: 'foto © Esri, Maxar, Earthstar Geographics · pistas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' })],
+    image: ['Aerial photo', () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 19, attribution: 'imagery © Esri, Maxar, Earthstar Geographics · pistes © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' })],
   },
 };
 let BASES = {};
@@ -63,7 +63,7 @@ async function getData(resort, force) {
   const d = await buildResort(resort, ({ stage, done, total }) => {
     const share = stage === 'osm' ? 0.2 * done / total : 0.2 + 0.8 * done / total;
     $('#lbar').style.width = (share * 100).toFixed(1) + '%';
-    $('#lmsg').textContent = stage === 'osm' ? `Buscando pistas no OpenStreetMap…${total > 1 ? ` ${done}/${total}` : ''}` : `Calculando perfis com a swisstopo… ${done}/${total} pistas`;
+    $('#lmsg').textContent = stage === 'osm' ? `Fetching pistes from OpenStreetMap…${total > 1 ? ` ${done}/${total}` : ''}` : `Calculating slope profiles… ${done}/${total} pistes`;
   });
   await saveCached(resort.id, d);
   box.hidden = true;
@@ -92,18 +92,18 @@ function prepare(data) {
       // área desenhada de forma irregular: a linha central não segue a pista e o perfil não vale
       w.unreliable = w.area && (w.st.uphills.length >= 3 || w.st.max100.pct > 55 || (w.width != null && w.width > 120));
       w.snow = w.tags.highway
-        ? { score: null, reasons: ['É uma rua ou caminho usado para descer de esqui, não uma pista.'] }
-        : w.unreliable ? { score: null, reasons: ['Perfil não confiável: a área desta pista no mapa é irregular, e a linha central não segue a descida.'] }
+        ? { score: null, reasons: ['This is a road or path used as a ski way, not a piste.'] }
+        : w.unreliable ? { score: null, reasons: ['Profile not reliable: this piste is mapped as an irregular area, and the centre line does not follow the descent.'] }
         : snowScore(w.st, w.width, !(w.groom.groomed === false || w.diff.key === 'yellow'));
     }
-    g.ways.sort((a, b) => String(a.num?.sub || '').localeCompare(String(b.num?.sub || ''), 'pt', { numeric: true }) || b.st.L - a.st.L);
+    g.ways.sort((a, b) => String(a.num?.sub || '').localeCompare(String(b.num?.sub || ''), 'en', { numeric: true }) || b.st.L - a.st.L);
     const lines = g.ways.filter((w) => !w.area);
     g.main = (lines.length ? lines : g.ways).reduce((a, b) => (b.st.L > a.st.L ? b : a));
     const cnt = {}; for (const w of g.ways) cnt[w.diff.key] = (cnt[w.diff.key] || 0) + w.st.L;
     g.diff = g.ways.find((w) => w.diff.key === Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]).diff;
     // nome: o da área da pista (costuma ser o nome completo), senão o do trecho mais longo
     const byLen = [...g.ways].sort((a, b) => (b.area - a.area) || (b.st.L - a.st.L));
-    g.name = byLen.find((w) => w.name)?.name || (g.num ? `Pista ${g.num}` : 'Pista sem número');
+    g.name = byLen.find((w) => w.name)?.name || (g.num ? `Piste ${g.num}` : 'Unnumbered piste');
   }
   state.lifts = data.lifts;
 }
@@ -214,7 +214,7 @@ function drawLifts() {
     const drag = isDrag(t);
     L.polyline(l.geom, { renderer, color: '#fff', weight: 5, opacity: 0.8, interactive: false }).addTo(layers.lifts);
     L.polyline(l.geom, { renderer, color: '#1d1d1d', weight: 2.2, dashArray: drag ? '2 5' : null })
-      .bindTooltip(`<b>${esc(l.tags.name || 'Teleférico')}</b><br>${esc(LIFT_TYPES[t] || t)}${drag ? ' — cuidado de snowboard' : ''}`, { className: 'lift', sticky: true })
+      .bindTooltip(`<b>${esc(l.tags.name || 'Lift')}</b><br>${esc(LIFT_TYPES[t] || t)}${drag ? ' — tricky on a snowboard' : ''}`, { className: 'lift', sticky: true })
       .addTo(layers.lifts);
   }
 }
@@ -238,16 +238,16 @@ function drawSelection() {
   drawSlope(p, layers.sel, 6.5);
   drawRises(p, layers.sel, 7);
   const a = p.prof[0], b = p.prof.at(-1);
-  L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Topo').addTo(layers.sel);
-  L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Base').addTo(layers.sel);
+  L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Top').addTo(layers.sel);
+  L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Bottom').addTo(layers.sel);
 }
 
 function legend() {
   const items = state.color === 'slope'
     ? SLOPE_CLASSES.map((c) => `<span><i style="background:${c.color}"></i>${c.short}</span>`)
-    : [['#1f6fd1', 'Azul'], ['#d7262e', 'Vermelha'], ['#151515', 'Preta']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`)
-      .concat('<span><i class="dash"></i>Amarela / freeride</span>', '<span><i style="background:#1d1d1d;height:2px"></i>Teleférico</span>');
-  items.push('<span><i style="background:#000;height:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #c9d3dc"></i>Subida</span>', '<span><i class="gold"></i>Favorita</span>');
+    : [['#1f6fd1', 'Blue'], ['#d7262e', 'Red'], ['#151515', 'Black']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`)
+      .concat('<span><i class="dash"></i>Yellow / freeride</span>', '<span><i style="background:#1d1d1d;height:2px"></i>Lift</span>');
+  items.push('<span><i style="background:#000;height:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #c9d3dc"></i>Uphill</span>', '<span><i class="gold"></i>Favourite</span>');
   $('#legend').innerHTML = items.join('');
 }
 
@@ -267,11 +267,11 @@ function select(key, id, opts = {}) {
 function renderPanel(g, p) {
   const st = p.st, d = p.diff, fav = state.favs.has(g.key);
   const n = notes(st, p.tags);
-  const sub = p.num?.sub && p.num.sub !== g.num ? ` · trecho ${esc(p.num.sub)}` : '';
+  const sub = p.num?.sub && p.num.sub !== g.num ? ` · section ${esc(p.num.sub)}` : '';
   const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
   const chipWays = g.ways.filter((w) => w.st.L >= 150 || w.id === p.id);
   const chips = chipWays.length > 1 ? `<div class="chips">${chipWays.map((w) =>
-    `<button data-id="${w.id}" class="${w.id === p.id ? 'on' : ''}">${esc(w.num?.sub || g.num || '')}${w.area ? ' (área)' : ''} · ${fmt.km(w.st.L)}</button>`).join('')}</div>` : '';
+    `<button data-id="${w.id}" class="${w.id === p.id ? 'on' : ''}">${esc(w.num?.sub || g.num || '')}${w.area ? ' (area)' : ''} · ${fmt.km(w.st.L)}</button>`).join('')}</div>` : '';
   const distTotal = st.dist.reduce((a, b) => a + b, 0) || 1;
   $('#panelBody').innerHTML = `
     <div class="p-head">
@@ -281,43 +281,43 @@ function renderPanel(g, p) {
     <div class="tags">
       ${tagBadge(d.color, `${d.name} · ${d.level}`)}
       ${tagBadge(p.groom.groomed ? '#2e7d32' : p.groom.groomed === false ? '#b3261e' : '#9aa6b2', esc(p.groom.label))}
-      ${p.area ? tagBadge('#9aa6b2', 'área de pista') : ''}
+      ${p.area ? tagBadge('#9aa6b2', 'piste area') : ''}
     </div>
     <button class="fav ${fav ? 'on' : ''}" id="favToggle" aria-pressed="${fav}">
       <svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>
-      ${fav ? 'Favorita — borda dourada no mapa' : 'Marcar como favorita'}
+      ${fav ? 'Favourite — gold outline on the map' : 'Add to favourites'}
     </button>
     ${chips}
     <div class="stats">
-      <div class="stat"><b>${fmt.km(st.L)}</b><small>comprimento</small></div>
-      <div class="stat"><b>${Math.round(st.drop)} m</b><small>desnível</small></div>
+      <div class="stat"><b>${fmt.km(st.L)}</b><small>length</small></div>
+      <div class="stat"><b>${Math.round(st.drop)} m</b><small>vertical drop</small></div>
       <div class="stat"><b>${Math.round(st.zStart)}→${Math.round(st.zEnd)}</b><small>altitude (m)</small></div>
-      <div class="stat"><b>${fmt.pc(st.avg)}</b><small>média · ${fmt.dg(st.avg)}</small></div>
-      <div class="stat"><b>${fmt.pc(st.max100.pct)}</b><small>máx. 100 m · ${fmt.dg(st.max100.pct)}</small></div>
-      <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>máx. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
+      <div class="stat"><b>${fmt.pc(st.avg)}</b><small>average · ${fmt.dg(st.avg)}</small></div>
+      <div class="stat"><b>${fmt.pc(st.max100.pct)}</b><small>max. 100 m · ${fmt.dg(st.max100.pct)}</small></div>
+      <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>max. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
     </div>
-    ${p.unreliable ? '<ul class="notes"><li class="warn">Perfil não confiável: esta pista está desenhada no mapa como uma área grande e irregular, e a linha central usada para medir não segue a descida. Use os números com cautela.</li></ul>' : ''}
+    ${p.unreliable ? '<ul class="notes"><li class="warn">Profile not reliable: this piste is mapped as a large, irregular area, and the centre line used for measuring does not follow the descent. Treat these numbers with caution.</li></ul>' : ''}
     ${snowBox(p)}
-    <h3>Perfil de descida</h3>
-    <div class="chart"><svg id="chart" role="img" aria-label="Perfil de altitude colorido por inclinação"></svg></div>
-    <div class="readout" id="readout">Passe o dedo no gráfico para ver cada trecho no mapa.</div>
-    <h3>Quanto da pista em cada inclinação</h3>
+    <h3>Descent profile</h3>
+    <div class="chart"><svg id="chart" role="img" aria-label="Altitude profile coloured by slope"></svg></div>
+    <div class="readout" id="readout">Move your finger along the chart to see each stretch on the map.</div>
+    <h3>Share of the piste at each slope</h3>
     <div class="distbar">${st.dist.map((v, i) => v > 0 ? `<i title="${SLOPE_CLASSES[i].label}: ${Math.round(v / distTotal * 100)}%" style="width:${v / distTotal * 100}%;background:${SLOPE_CLASSES[i].color}"></i>` : '').join('')}</div>
     <div class="distlegend">${st.dist.map((v, i) => v / distTotal >= 0.02 ? `<span><i style="background:${SLOPE_CLASSES[i].color}"></i>${SLOPE_CLASSES[i].short}: ${Math.round(v / distTotal * 100)}%</span>` : '').join('')}</div>
     <ul class="notes">${n.map((x) => `<li class="${x.kind}">${esc(x.text)}</li>`).join('')}</ul>
-    <details class="explain"><summary>Como as pistas são classificadas</summary>
+    <details class="explain"><summary>How pistes are classified</summary>
       <table>
-        <tr><td><span class="badge" style="background:#1f6fd1">Azul</span></td><td>Fácil. Até 25% de inclinação, com exceção de trechos curtos.</td></tr>
-        <tr><td><span class="badge" style="background:#d7262e">Verm.</span></td><td>Média. Até 40%, com exceção de trechos curtos.</td></tr>
-        <tr><td><span class="badge" style="background:#151515">Preta</span></td><td>Difícil. Acima de 40%.</td></tr>
-        <tr><td><span class="badge yellow" style="background:#f0c419">Amar.</span></td><td>Rota freeride (Abfahrtsroute): marcada e protegida contra avalanches, mas não preparada.</td></tr>
-        <tr><td><b>Groomed</b></td><td>Preparada com ratrac: neve compactada e lisa.</td></tr>
-        <tr><td><b>Off-piste</b></td><td>Neve natural, sem preparação; pode ter bossas, pedras e neve funda.</td></tr>
+        <tr><td><span class="badge" style="background:#1f6fd1">Blue</span></td><td>Easy. Up to 25% slope, except for short stretches.</td></tr>
+        <tr><td><span class="badge" style="background:#d7262e">Red</span></td><td>Intermediate. Up to 40%, except for short stretches.</td></tr>
+        <tr><td><span class="badge" style="background:#151515">Black</span></td><td>Difficult. Steeper than 40%.</td></tr>
+        <tr><td><span class="badge yellow" style="background:#f0c419">Yellow</span></td><td>Freeride route (Abfahrtsroute): marked and protected against avalanches, but not groomed.</td></tr>
+        <tr><td><b>Groomed</b></td><td>Prepared by a snow groomer: compact, smooth snow.</td></tr>
+        <tr><td><b>Off-piste</b></td><td>Natural, ungroomed snow; may have moguls, rocks and deep snow.</td></tr>
         <tr><td><b>Graus</b></td><td>15% ≈ 8,5° · 20% ≈ 11° · 25% ≈ 14° · 30% ≈ 17° · 40% ≈ 22°</td></tr>
       </table>
-      <p class="small muted">A cor vem da inclinação máxima da pista, não da média.</p>
+      <p class="small muted">The colour is set by the piste's maximum slope, not its average.</p>
     </details>
-    <p class="source">Traçado: OpenStreetMap (via ${p.area ? 'linha central da área da pista' : 'linha da pista'}). Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D (2 m), a cada 10 m' : 'EU-DEM 25 m via Open Topo Data, a cada 20 m (menos preciso que na Suíça: subidas só a partir de 2 m)'}; inclinação por trechos de 50 m (20 m em pistas curtas). Em pista larga, a sua linha pode mudar alguns pontos percentuais.</p>`;
+    <p class="source">Route: OpenStreetMap (${p.area ? 'centre line of the piste area' : 'piste line'}). Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D (2 m), every 10 m' : 'EU-DEM 25 m via Open Topo Data, every 20 m (less precise than in Switzerland: uphills only from 2 m)'}; slope over 50 m stretches (20 m on short pistes). On a wide piste, your own line can change this by a few percentage points.</p>`;
   const panel = $('#panel'); panel.hidden = false;
   $('#favToggle').onclick = () => toggleFav(g.key);
   for (const b of panel.querySelectorAll('.chips button')) b.onclick = () => select(g.key, +b.dataset.id);
@@ -351,8 +351,8 @@ function drawChart(p) {
       if (!cursor) cursor = L.circleMarker([q[2], q[3]], { radius: 8, color: '#fff', weight: 3, fillColor: slopeColor(seg.g), fillOpacity: 1 }).addTo(map);
       cursor.setLatLng([q[2], q[3]]).setStyle({ fillColor: slopeColor(seg.g) });
       const up = st.uphills.find((r) => d >= r.d0 - 5 && d <= r.d1 + 5);
-      const gtxt = up ? `<b>subida</b> de ${up.gain.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m` : `<b>${fmt.pc(seg.g)}</b> (${fmt.dg(Math.max(0, seg.g))})`;
-      $('#readout').innerHTML = `${fmt.km(d)} do topo · ${Math.round(st.at(d))} m · ${gtxt}`;
+      const gtxt = up ? `<b>uphill</b> of ${up.gain.toLocaleString('en-GB', { maximumFractionDigits: 1 })} m` : `<b>${fmt.pc(seg.g)}</b> (${fmt.dg(Math.max(0, seg.g))})`;
+      $('#readout').innerHTML = `${fmt.km(d)} from the top · ${Math.round(st.at(d))} m · ${gtxt}`;
     };
     svg.onpointermove = move; svg.onpointerdown = move;
   };
@@ -363,7 +363,7 @@ function drawChart(p) {
 function snowBox(p) {
   const sn = p.snow;
   if (sn.score == null) return `<div class="snowbox"><div class="head"><b>–</b><span>Snowboard</span></div><p class="small muted">${esc(sn.reasons[0])}</p></div>`;
-  const label = sn.score >= 85 ? 'ótima para descer tranquilo' : sn.score >= SNOW_GOOD ? 'boa para descer tranquilo' : sn.score >= 50 ? 'dá, mas com atenção' : 'pouco indicada para ir devagar';
+  const label = sn.score >= 85 ? 'great for an easy ride' : sn.score >= SNOW_GOOD ? 'good for an easy ride' : sn.score >= 50 ? 'doable, with care' : 'not suited to taking it slow';
   const col = sn.score >= SNOW_GOOD ? '#2e7d32' : sn.score >= 50 ? '#e0a100' : '#b3261e';
   return `<div class="snowbox"><div class="head"><b style="color:${col}">${sn.score}</b><span>/100 · <b style="font:600 15px var(--font)">Snowboard</b>: ${label}</span></div>
     <div class="meter"><i style="width:${sn.score}%;background:${col}"></i></div>
@@ -374,7 +374,7 @@ function snowBox(p) {
 function filterSummary() {
   const vis = state.pistes.filter(visible);
   const groups = new Set(vis.map((p) => p.key));
-  $('#fsummary').textContent = filtersActive() ? `Mostrando ${groups.size} pistas (${vis.length} trechos) de ${state.groups.size}.` : `${state.groups.size} pistas no mapa.`;
+  $('#fsummary').textContent = filtersActive() ? `Showing ${groups.size} pistes (${vis.length} sections) of ${state.groups.size}.` : `${state.groups.size} pistes on the map.`;
   const b = $('#fbadge'); b.hidden = !filtersActive(); b.textContent = 'ativo';
 }
 function renderSnowTop() {
@@ -384,14 +384,14 @@ function renderSnowTop() {
   const all = [...best.values()].sort((a, b) => b.snow.score - a.snow.score || b.st.L - a.st.L);
   const top = all.filter((p) => p.st.L >= 600).concat(all.filter((p) => p.st.L < 600)).slice(0, 10);
   $('#snowTop').innerHTML = top.map((p) => { const g = state.groups.get(p.key);
-    return `<li><button data-k="${esc(p.key)}" data-id="${p.id}"><span class="badge ${p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${p.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(p.st.L)} · máx. ${fmt.pc(p.st.max100.pct)}</small></span><span class="sc">${p.snow.score}</span></button></li>`; }).join('')
-    || '<li class="muted">Nenhuma pista longa o bastante.</li>';
+    return `<li><button data-k="${esc(p.key)}" data-id="${p.id}"><span class="badge ${p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${p.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(p.st.L)} · max. ${fmt.pc(p.st.max100.pct)}</small></span><span class="sc">${p.snow.score}</span></button></li>`; }).join('')
+    || '<li class="muted">No piste long enough.</li>';
   for (const b of document.querySelectorAll('#snowTop button')) b.onclick = () => select(b.dataset.k, +b.dataset.id, { fly: true });
 }
 function syncFilterUI() {
   const f = state.filt;
   for (const c of document.querySelectorAll('[data-diff]')) c.checked = f.diffs.includes(c.dataset.diff);
-  $('#slope').value = f.maxSlope; $('#slopeOut').textContent = f.maxSlope >= 50 ? 'sem limite' : `até ${f.maxSlope}% (${fmt.dg(f.maxSlope)})`;
+  $('#slope').value = f.maxSlope; $('#slopeOut').textContent = f.maxSlope >= 50 ? 'no limit' : `up to ${f.maxSlope}% (${fmt.dg(f.maxSlope)})`;
   $('#snowOnly').checked = f.snowOnly;
 }
 function setFilt(ch) { Object.assign(state.filt, ch); store.set('snowview:filters', state.filt); syncFilterUI(); draw(); }
@@ -412,8 +412,8 @@ function toggleFav(key) {
 function renderFavs() {
   $('#favCount').textContent = state.favs.size;
   const items = [...state.favs].map((k) => state.groups.get(k)).filter(Boolean);
-  $('#favList').innerHTML = items.length ? items.map((g) => `<li><button class="go" data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(g.main.st.L)} · máx. ${fmt.pc(g.main.st.max100.pct)}</small></span></button><button class="rm" data-k="${esc(g.key)}" aria-label="Remover">×</button></li>`).join('')
-    : '<li class="empty">Nenhuma ainda. Abra uma pista e toque em “Marcar como favorita”.</li>';
+  $('#favList').innerHTML = items.length ? items.map((g) => `<li><button class="go" data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(g.main.st.L)} · max. ${fmt.pc(g.main.st.max100.pct)}</small></span></button><button class="rm" data-k="${esc(g.key)}" aria-label="Remove">×</button></li>`).join('')
+    : '<li class="empty">None yet. Open a piste and tap “Add to favourites”.</li>';
   for (const b of document.querySelectorAll('#favList .go')) b.onclick = () => { $('#favs').hidden = true; select(b.dataset.k, null, { fly: true }); };
   for (const b of document.querySelectorAll('#favList .rm')) b.onclick = () => toggleFav(b.dataset.k);
 }
@@ -424,7 +424,7 @@ function search(q) {
   if (!q) { ul.hidden = true; return; }
   const hits = [...state.groups.values()].filter((g) => (g.num && g.num.startsWith(q)) || g.name.toLowerCase().includes(q) || g.ways.some((w) => (w.name || '').toLowerCase().includes(q)))
     .sort((a, b) => (+a.num || 999) - (+b.num || 999)).slice(0, 12);
-  ul.innerHTML = hits.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span>${esc(g.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nada encontrado.</li>';
+  ul.innerHTML = hits.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span>${esc(g.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nothing found.</li>';
   ul.hidden = false;
   for (const b of ul.querySelectorAll('button')) b.onclick = () => { ul.hidden = true; $('#q').value = ''; select(b.dataset.k, null, { fly: true }); };
 }
@@ -439,7 +439,7 @@ async function start(force = false) {
   sel.innerHTML = resorts.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
   sel.value = state.resort.id;
   $('#officialList').innerHTML = (state.resort.official || []).map((o) => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.label)}</a></li>`).join('')
-    || '<li class="small muted">Sem link cadastrado para esta estação.</li>';
+    || '<li class="small muted">No link for this resort yet.</li>';
   sel.onchange = () => { store.set('snowview:resort', sel.value); location.href = location.pathname + '?r=' + encodeURIComponent(sel.value); };
   document.title = `Snow View · ${state.resort.name}`;
   if (!map._loaded) map.setView(state.resort.center, state.resort.zoom);
@@ -457,7 +457,7 @@ async function start(force = false) {
     $('#loading').hidden = true;
   } catch (e) {
     $('#loading').hidden = false;
-    $('#lmsg').textContent = 'Não consegui baixar os dados agora (sem internet, ou o OpenStreetMap pediu uma pausa). Tente de novo em um minuto.';
+    $('#lmsg').textContent = 'Could not download the data right now (no internet, or OpenStreetMap asked for a pause). Try again in a minute.';
     $('#retry').hidden = false; $('#retry').onclick = () => { $('#retry').hidden = true; start(true); };
     console.error(e); return;
   }
