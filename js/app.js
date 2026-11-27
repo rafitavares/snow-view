@@ -78,10 +78,31 @@ function prepare(data) {
     return { ...p, num, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags), st,
       key: num ? 'n' + num.main : 'w' + p.id };
   });
+  // trechos com o mesmo número só formam a mesma pista se estiverem ligados no mapa
+  // (estações vizinhas, como Arosa e Lenzerheide, repetem números)
+  const byNum = new Map();
+  for (const p of state.pistes) { if (!byNum.has(p.key)) byNum.set(p.key, []); byNum.get(p.key).push(p); }
+  const near = (a, b, lim = 150) => {
+    const pa = a.prof.filter((_, i) => i % 3 === 0 || i === a.prof.length - 1), pb = b.prof.filter((_, i) => i % 3 === 0 || i === b.prof.length - 1);
+    for (const q of pa) for (const r of pb) {
+      const dy = (q[2] - r[2]) * 111320, dx = (q[3] - r[3]) * 111320 * Math.cos(q[2] * Math.PI / 180);
+      if (dx * dx + dy * dy < lim * lim) return true;
+    }
+    return false;
+  };
   state.groups = new Map();
-  for (const p of state.pistes) {
-    if (!state.groups.has(p.key)) state.groups.set(p.key, { key: p.key, num: p.num?.main || null, ways: [] });
-    state.groups.get(p.key).ways.push(p);
+  for (const [key, ways] of byNum) {
+    const parent = ways.map((_, i) => i);
+    const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    if (key.startsWith('n')) for (let i = 0; i < ways.length; i++) for (let j = i + 1; j < ways.length; j++) if (find(i) !== find(j) && near(ways[i], ways[j])) parent[find(i)] = find(j);
+    const clusters = new Map();
+    ways.forEach((w, i) => { const r = find(i); if (!clusters.has(r)) clusters.set(r, []); clusters.get(r).push(w); });
+    const list = [...clusters.values()].sort((a, b) => b.reduce((t, w) => t + w.st.L, 0) - a.reduce((t, w) => t + w.st.L, 0));
+    list.forEach((cl, i) => {
+      const k = i === 0 ? key : `${key}-${i + 1}`;
+      for (const w of cl) w.key = k;
+      state.groups.set(k, { key: k, num: cl[0].num?.main || null, ways: cl });
+    });
   }
   for (const g of state.groups.values()) {
     const widths = g.ways.filter((w) => w.area).map((w) => areaWidth(w.geom, w.st.L)).filter((x) => x && x < 200);
