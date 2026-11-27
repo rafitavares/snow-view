@@ -15,11 +15,11 @@ const store = {
 const WMTS = (layer, ext = 'jpeg') => `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${ext}`;
 const ATTR = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a> · pistas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const BASES = {
-  winter: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
-  color: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
-  image: L.tileLayer(WMTS('ch.swisstopo.swissimage'), { maxNativeZoom: 19, maxZoom: 19, attribution: ATTR }),
+  winter: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
+  color: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
+  image: L.tileLayer(WMTS('ch.swisstopo.swissimage'), { crossOrigin: 'anonymous', maxNativeZoom: 19, maxZoom: 19, attribution: ATTR }),
 };
-const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { maxNativeZoom: 17, maxZoom: 19, opacity: 0.55 });
+const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { crossOrigin: 'anonymous', maxNativeZoom: 17, maxZoom: 19, opacity: 0.55 });
 
 const state = {
   resort: null, pistes: [], groups: new Map(), lifts: [],

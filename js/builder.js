@@ -161,6 +161,6 @@ export async function loadCached(id) {
 export async function saveCached(id, data) {
   try {
     const d = await db();
-    await new Promise((res) => { const t = d.transaction('resorts', 'readwrite'); t.objectStore('resorts').put(data, id); t.oncomplete = res; t.onerror = res; });
+    await new Promise((res) => { const t = d.transaction('resorts', 'readwrite'); t.oncomplete = res; t.onerror = res; t.onabort = res; t.objectStore('resorts').put(data, id); });
   } catch { /* sem cache: segue funcionando nesta sessão */ }
 }
