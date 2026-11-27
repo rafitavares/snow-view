@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Snow View</title>
+<meta name="theme-color" content="#14202c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="map" aria-label="Mapa das pistas"></div>
+
+<header class="bar">
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 6 3-4 6 11z"/></svg><b>Snow View</b><span id="resortName"></span></div>
+  <div class="search"><input id="q" type="search" placeholder="Buscar pista (nº ou nome)" autocomplete="off" aria-label="Buscar pista"><ul id="results" hidden></ul></div>
+  <button id="favBtn" class="btn" aria-label="Favoritos"><svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg><span id="favCount">0</span></button>
+</header>
+
+<div class="tools">
+  <div class="seg" role="radiogroup" aria-label="Cor das pistas">
+    <button data-color="difficulty" class="on">Dificuldade</button>
+    <button data-color="slope">Inclinação</button>
+  </div>
+  <details class="layers"><summary>Camadas</summary>
+    <label><input type="radio" name="base" value="winter" checked> Carta de inverno</label>
+    <label><input type="radio" name="base" value="color"> Carta nacional</label>
+    <label><input type="radio" name="base" value="image"> Foto aérea</label>
+    <hr>
+    <label><input type="checkbox" id="steepLayer"> Encostas acima de 30°</label>
+    <label><input type="checkbox" id="liftLayer" checked> Teleféricos</label>
+    <label><input type="checkbox" id="onlyFav"> Só favoritas</label>
+    <hr>
+    <button id="rebuild" class="link">Atualizar dados da estação</button>
+  </details>
+</div>
+
+<aside id="panel" class="panel" hidden aria-live="polite">
+  <button class="grip" id="grip" aria-label="Expandir ou recolher"></button>
+  <button class="close" id="close" aria-label="Fechar">×</button>
+  <div id="panelBody"></div>
+</aside>
+
+<div id="legend" class="legend"></div>
+
+<aside id="favs" class="drawer" hidden>
+  <div class="drawer-head"><h2>Favoritas</h2><button class="close" id="favClose" aria-label="Fechar">×</button></div>
+  <p class="muted small">Pistas marcadas ficam com borda dourada no mapa. Ficam salvas neste aparelho.</p>
+  <ul id="favList"></ul>
+</aside>
+
+<div id="loading" class="loading">
+  <div class="card">
+    <h2>Preparando <span id="lname">a estação</span></h2>
+    <p id="lmsg" class="muted">Buscando pistas no OpenStreetMap…</p>
+    <div class="bar-track"><div id="lbar"></div></div>
+    <p class="muted small">Isso só acontece na primeira vez. Depois os dados ficam guardados no aparelho.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

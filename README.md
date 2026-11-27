@@ -1,0 +1,72 @@
+# Snow View
+
+Mapa interativo de pistas de esqui com o perfil de inclinação de cada pista, desenhado sobre a carta oficial da swisstopo.
+
+**Abrir o app:** https://rafitavares.github.io/snow-view/
+
+Primeira estação: **Flims Laax Falera**.
+
+## O que faz
+
+- Três fundos da swisstopo para escolher: carta de inverno, carta nacional e foto aérea. Tem também uma camada opcional com as encostas acima de 30°.
+- Pistas por cima do mapa, coloridas pela dificuldade (azul, vermelha, preta, amarela) ou pela inclinação de cada trecho de 20 m. O número de cada pista aparece no mapa.
+- Toque numa pista para abrir:
+  - classificação e preparação (groomed ou off-piste);
+  - comprimento, desnível e altitudes;
+  - inclinação média, máxima em 100 m e máxima em 50 m, em % e em graus;
+  - perfil de descida colorido: passando o dedo no gráfico, o ponto correspondente aparece no mapa;
+  - quanto da pista fica em cada faixa de inclinação;
+  - avisos: trechos acima do limite da cor, rampas, planos, subidas e dicas para snowboard.
+- **Favoritas:** a pista marcada ganha borda dourada no mapa. Há uma lista das favoritas e um filtro "só favoritas". Tudo fica salvo no aparelho.
+- **Teleféricos** desenhados no mapa, com o tipo de cada um. Os de arrasto aparecem tracejados.
+- **Uso no celular:** pode ser instalado como app ("Adicionar à tela de início") e guarda os pedaços de mapa que você já viu, para usar com sinal fraco.
+
+## De onde vêm os dados
+
+| Dado | Fonte |
+|---|---|
+| Traçado das pistas e teleféricos | [OpenStreetMap](https://www.openstreetmap.org/copyright) (API 0.6) |
+| Altitudes | swisstopo, modelo swissALTI3D (API de perfil `api3.geo.admin.ch`) |
+| Mapas de fundo | swisstopo WMTS (Open Government Data, uso livre) |
+
+Na primeira vez que abre uma estação, o app busca tudo direto no navegador e guarda no aparelho (IndexedDB). Isso leva de 1 a 2 minutos. O botão **Camadas → Atualizar dados da estação** refaz a busca.
+
+**Limites:** a inclinação é medida ao longo da linha da pista no OpenStreetMap. Em pista desenhada como área, o app usa a linha central da área. Em pista larga, o caminho que você faz pode mudar a inclinação de um trecho curto em alguns pontos percentuais.
+
+## Como acrescentar outra estação
+
+Acrescente um objeto em `resorts.json`:
+
+```json
+{
+  "id": "davos",
+  "name": "Davos Klosters",
+  "country": "CH",
+  "bbox": [9.75, 46.75, 9.95, 46.88],
+  "center": [46.80, 9.83],
+  "zoom": 13
+}
+```
+
+`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Depois abra o app com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
+
+## Classificação das pistas (Suíça)
+
+| Cor | Significado |
+|---|---|
+| Azul | Fácil. Até 25% de inclinação, com exceção de trechos curtos |
+| Vermelha | Média. Até 40%, com exceção de trechos curtos |
+| Preta | Difícil. Acima de 40% |
+| Amarela | Rota freeride (Abfahrtsroute): marcada e protegida contra avalanches, mas não preparada |
+
+## Estrutura
+
+```
+index.html          página
+css/style.css       visual
+js/app.js           mapa, painel, favoritos, busca
+js/analysis.js      cálculo do perfil, classificação, textos
+js/builder.js       busca de dados (OpenStreetMap + swisstopo) e cache no aparelho
+resorts.json        lista de estações
+sw.js               funcionamento offline
+```

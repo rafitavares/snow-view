@@ -1,0 +1,362 @@
+// Snow View — mapa interativo de pistas com perfil de inclinação.
+import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js';
+import {
+  SLOPE_CLASSES, slopeColor, deg, difficultyOf, groomingOf, pisteNumber, pisteName,
+  stats, notes, fmt, LIFT_TYPES, isDrag,
+} from './analysis.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } },
+};
+
+const WMTS = (layer, ext = 'jpeg') => `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${ext}`;
+const ATTR = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a> · pistas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const BASES = {
+  winter: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
+  color: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
+  image: L.tileLayer(WMTS('ch.swisstopo.swissimage'), { maxNativeZoom: 19, maxZoom: 19, attribution: ATTR }),
+};
+const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { maxNativeZoom: 17, maxZoom: 19, opacity: 0.55 });
+
+const state = {
+  resort: null, pistes: [], groups: new Map(), lifts: [],
+  color: store.get('snowview:color', 'difficulty'),
+  favs: new Set(), sel: null, onlyFav: false,
+};
+
+const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true });
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+const renderer = L.canvas({ tolerance: 10 });
+const layers = {
+  areas: L.layerGroup().addTo(map), gold: L.layerGroup().addTo(map), pistes: L.layerGroup().addTo(map),
+  lifts: L.layerGroup().addTo(map), sel: L.layerGroup().addTo(map), labels: L.layerGroup().addTo(map),
+};
+let base = store.get('snowview:base', 'winter');
+BASES[base].addTo(map);
+let cursor = null;
+
+// ---------- dados ----------
+async function getData(resort, force) {
+  if (!force) {
+    try { // dados prontos no repositório (opcional), para abrir instantâneo
+      const r = await fetch(`data/${resort.id}.json`, { cache: 'no-cache' });
+      if (r.ok) { const d = await r.json(); if (d.version === DATA_VERSION) return d; }
+    } catch { /* segue */ }
+    const c = await loadCached(resort.id);
+    if (c) return c;
+  }
+  const box = $('#loading'); box.hidden = false; $('#lname').textContent = resort.name;
+  const d = await buildResort(resort, ({ stage, done, total }) => {
+    const share = stage === 'osm' ? 0.2 * done / total : 0.2 + 0.8 * done / total;
+    $('#lbar').style.width = (share * 100).toFixed(1) + '%';
+    $('#lmsg').textContent = stage === 'osm' ? `Buscando pistas no OpenStreetMap… ${done}/${total}` : `Calculando perfis com a swisstopo… ${done}/${total} pistas`;
+  });
+  await saveCached(resort.id, d);
+  box.hidden = true;
+  return d;
+}
+
+function prepare(data) {
+  state.pistes = data.pistes.map((p) => {
+    const num = pisteNumber(p.tags);
+    const st = stats(p.prof);
+    return { ...p, num, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags), st,
+      key: num ? 'n' + num.main : 'w' + p.id };
+  });
+  state.groups = new Map();
+  for (const p of state.pistes) {
+    if (!state.groups.has(p.key)) state.groups.set(p.key, { key: p.key, num: p.num?.main || null, ways: [] });
+    state.groups.get(p.key).ways.push(p);
+  }
+  for (const g of state.groups.values()) {
+    g.ways.sort((a, b) => String(a.num?.sub || '').localeCompare(String(b.num?.sub || ''), 'pt', { numeric: true }) || b.st.L - a.st.L);
+    const lines = g.ways.filter((w) => !w.area);
+    g.main = (lines.length ? lines : g.ways).reduce((a, b) => (b.st.L > a.st.L ? b : a));
+    const cnt = {}; for (const w of g.ways) cnt[w.diff.key] = (cnt[w.diff.key] || 0) + w.st.L;
+    g.diff = g.ways.find((w) => w.diff.key === Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]).diff;
+    const names = g.ways.map((w) => w.name).filter(Boolean);
+    g.name = names.sort((a, b) => names.filter((x) => x === b).length - names.filter((x) => x === a).length)[0] || (g.num ? `Pista ${g.num}` : 'Pista sem número');
+  }
+  state.lifts = data.lifts;
+}
+
+// ---------- desenho ----------
+const profLatLngs = (p, d0 = 0, d1 = Infinity) => {
+  const out = [];
+  for (const q of p.prof) if (q[0] >= d0 - 0.01 && q[0] <= d1 + 0.01) out.push([q[2], q[3]]);
+  return out;
+};
+const visible = (p) => !state.onlyFav || state.favs.has(p.key);
+
+function drawSlope(p, layer, weight, opts = {}) {
+  for (const s of p.st.segs) {
+    const ll = profLatLngs(p, s.d0, s.d1);
+    if (ll.length < 2) continue;
+    L.polyline(ll, { renderer, color: slopeColor(s.g), weight, lineCap: 'butt', interactive: !!opts.click, ...opts.style })
+      .on('click', opts.click || (() => {})).addTo(layer);
+  }
+}
+
+function draw() {
+  for (const k of ['areas', 'gold', 'pistes', 'labels']) layers[k].clearLayers();
+  const z = map.getZoom();
+  for (const p of state.pistes) {
+    if (!visible(p)) continue;
+    const click = (e) => { L.DomEvent.stop(e); select(p.key, p.id); };
+    const yellow = p.diff.key === 'yellow';
+    if (p.area) {
+      L.polygon(p.geom, { renderer, color: p.diff.color, weight: 1, opacity: 0.7, fillColor: p.diff.color, fillOpacity: 0.16 })
+        .on('click', click).addTo(layers.areas);
+    }
+    if (state.favs.has(p.key)) {
+      if (p.area) L.polygon(p.geom, { renderer, color: '#d9a514', weight: 4, fill: false, interactive: false }).addTo(layers.gold);
+      L.polyline(profLatLngs(p), { renderer, color: '#d9a514', weight: 12, opacity: 0.95, interactive: false }).addTo(layers.gold);
+    }
+    if (state.color === 'slope') {
+      if (!p.area || !state.pistes.some((o) => !o.area && o.key === p.key)) {
+        L.polyline(profLatLngs(p), { renderer, color: '#fff', weight: 7, interactive: false }).addTo(layers.pistes);
+        drawSlope(p, layers.pistes, 4.5, { click });
+      }
+    } else if (!p.area) {
+      L.polyline(p.geom, { renderer, color: yellow ? '#5a4a00' : '#fff', weight: yellow ? 5 : 7, opacity: yellow ? 0.6 : 0.9, interactive: false }).addTo(layers.pistes);
+      L.polyline(p.geom, { renderer, color: p.diff.color, weight: 4, dashArray: yellow ? '8 6' : null }).on('click', click).addTo(layers.pistes);
+    }
+  }
+  // rótulos com o número da pista
+  if (z >= 13) {
+    for (const g of state.groups.values()) {
+      if (!g.num || (state.onlyFav && !state.favs.has(g.key))) continue;
+      const pr = g.main.prof, mid = pr[Math.floor(pr.length / 2)];
+      const cls = `pnum ${g.diff.key === 'yellow' ? 'yellow' : ''} ${state.favs.has(g.key) ? 'fav' : ''}`;
+      const w = 10 + String(g.num).length * 8;
+      L.marker([mid[2], mid[3]], {
+        icon: L.divIcon({ className: '', html: `<div class="${cls}" style="background:${g.diff.color};width:${w}px">${esc(g.num)}</div>`, iconSize: [w, 18], iconAnchor: [w / 2, 9] }),
+        keyboard: false,
+      }).on('click', () => select(g.key)).addTo(layers.labels);
+    }
+  }
+  drawSelection();
+  legend();
+}
+
+function drawLifts() {
+  layers.lifts.clearLayers();
+  if (!$('#liftLayer').checked) return;
+  for (const l of state.lifts) {
+    const t = l.tags.aerialway;
+    if (['goods', 'station', 'pylon'].includes(t)) continue;
+    const drag = isDrag(t);
+    L.polyline(l.geom, { renderer, color: '#fff', weight: 5, opacity: 0.8, interactive: false }).addTo(layers.lifts);
+    L.polyline(l.geom, { renderer, color: '#1d1d1d', weight: 2.2, dashArray: drag ? '2 5' : null })
+      .bindTooltip(`<b>${esc(l.tags.name || 'Teleférico')}</b><br>${esc(LIFT_TYPES[t] || t)}${drag ? ' — cuidado de snowboard' : ''}`, { className: 'lift', sticky: true })
+      .addTo(layers.lifts);
+  }
+}
+
+function drawSelection() {
+  layers.sel.clearLayers();
+  if (!state.sel) return;
+  const g = state.groups.get(state.sel.key); if (!g) return;
+  for (const w of g.ways) {
+    if (w.id === state.sel.id) continue;
+    L.polyline(profLatLngs(w), { renderer, color: '#14202c', weight: 3, opacity: 0.55, dashArray: '4 4', interactive: false }).addTo(layers.sel);
+  }
+  const p = g.ways.find((w) => w.id === state.sel.id) || g.main;
+  L.polyline(profLatLngs(p), { renderer, color: '#14202c', weight: 11, opacity: 0.85, interactive: false }).addTo(layers.sel);
+  drawSlope(p, layers.sel, 6.5);
+  const a = p.prof[0], b = p.prof.at(-1);
+  L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Topo').addTo(layers.sel);
+  L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Base').addTo(layers.sel);
+}
+
+function legend() {
+  const items = state.color === 'slope'
+    ? SLOPE_CLASSES.map((c) => `<span><i style="background:${c.color}"></i>${c.short}</span>`)
+    : [['#1f6fd1', 'Azul'], ['#d7262e', 'Vermelha'], ['#151515', 'Preta']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`)
+      .concat('<span><i class="dash"></i>Amarela / freeride</span>', '<span><i style="background:#1d1d1d;height:2px"></i>Teleférico</span>');
+  items.push('<span><i class="gold"></i>Favorita</span>');
+  $('#legend').innerHTML = items.join('');
+}
+
+// ---------- painel ----------
+function select(key, id, opts = {}) {
+  const g = state.groups.get(key); if (!g) return;
+  const p = g.ways.find((w) => w.id === id) || g.main;
+  state.sel = { key, id: p.id };
+  if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
+  drawSelection();
+  renderPanel(g, p);
+  if (opts.fly) map.flyToBounds(L.latLngBounds(g.ways.flatMap((w) => profLatLngs(w))), { padding: [60, 60], maxZoom: 16, duration: 0.6 });
+}
+
+function renderPanel(g, p) {
+  const st = p.st, d = p.diff, fav = state.favs.has(g.key);
+  const n = notes(st, p.tags);
+  const sub = p.num?.sub && p.num.sub !== g.num ? ` · trecho ${esc(p.num.sub)}` : '';
+  const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
+  const chips = g.ways.length > 1 ? `<div class="chips">${g.ways.map((w) =>
+    `<button data-id="${w.id}" class="${w.id === p.id ? 'on' : ''}">${esc(w.num?.sub || g.num || '')}${w.area ? ' (área)' : ''} · ${fmt.km(w.st.L)}</button>`).join('')}</div>` : '';
+  const distTotal = st.dist.reduce((a, b) => a + b, 0) || 1;
+  $('#panelBody').innerHTML = `
+    <div class="p-head">
+      <span class="badge ${d.key === 'yellow' ? 'yellow' : ''}" style="background:${d.color}">${esc(g.num || '–')}</span>
+      <div class="p-title"><h2>${esc(g.name)}</h2><p>${esc(state.resort.name)}${sub}</p></div>
+    </div>
+    <div class="tags">
+      ${tagBadge(d.color, `${d.name} · ${d.level}`)}
+      ${tagBadge(p.groom.groomed ? '#2e7d32' : p.groom.groomed === false ? '#b3261e' : '#9aa6b2', esc(p.groom.label))}
+      ${p.area ? tagBadge('#9aa6b2', 'área de pista') : ''}
+    </div>
+    <button class="fav ${fav ? 'on' : ''}" id="favToggle" aria-pressed="${fav}">
+      <svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>
+      ${fav ? 'Favorita — borda dourada no mapa' : 'Marcar como favorita'}
+    </button>
+    ${chips}
+    <div class="stats">
+      <div class="stat"><b>${fmt.km(st.L)}</b><small>comprimento</small></div>
+      <div class="stat"><b>${Math.round(st.drop)} m</b><small>desnível</small></div>
+      <div class="stat"><b>${Math.round(st.zStart)}→${Math.round(st.zEnd)}</b><small>altitude (m)</small></div>
+      <div class="stat"><b>${fmt.pc(st.avg)}</b><small>média · ${fmt.dg(st.avg)}</small></div>
+      <div class="stat"><b>${fmt.pc(st.max100.pct)}</b><small>máx. 100 m · ${fmt.dg(st.max100.pct)}</small></div>
+      <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>máx. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
+    </div>
+    <h3>Perfil de descida</h3>
+    <div class="chart"><svg id="chart" role="img" aria-label="Perfil de altitude colorido por inclinação"></svg></div>
+    <div class="readout" id="readout">Passe o dedo no gráfico para ver cada trecho no mapa.</div>
+    <h3>Quanto da pista em cada inclinação</h3>
+    <div class="distbar">${st.dist.map((v, i) => v > 0 ? `<i title="${SLOPE_CLASSES[i].label}: ${Math.round(v / distTotal * 100)}%" style="width:${v / distTotal * 100}%;background:${SLOPE_CLASSES[i].color}"></i>` : '').join('')}</div>
+    <div class="distlegend">${st.dist.map((v, i) => v / distTotal >= 0.02 ? `<span><i style="background:${SLOPE_CLASSES[i].color}"></i>${SLOPE_CLASSES[i].short}: ${Math.round(v / distTotal * 100)}%</span>` : '').join('')}</div>
+    <ul class="notes">${n.map((x) => `<li class="${x.kind}">${esc(x.text)}</li>`).join('')}</ul>
+    <details class="explain"><summary>Como as pistas são classificadas</summary>
+      <table>
+        <tr><td><span class="badge" style="background:#1f6fd1">Azul</span></td><td>Fácil. Até 25% de inclinação, com exceção de trechos curtos.</td></tr>
+        <tr><td><span class="badge" style="background:#d7262e">Verm.</span></td><td>Média. Até 40%, com exceção de trechos curtos.</td></tr>
+        <tr><td><span class="badge" style="background:#151515">Preta</span></td><td>Difícil. Acima de 40%.</td></tr>
+        <tr><td><span class="badge yellow" style="background:#f0c419">Amar.</span></td><td>Rota freeride (Abfahrtsroute): marcada e protegida contra avalanches, mas não preparada.</td></tr>
+        <tr><td><b>Groomed</b></td><td>Preparada com ratrac: neve compactada e lisa.</td></tr>
+        <tr><td><b>Off-piste</b></td><td>Neve natural, sem preparação; pode ter bossas, pedras e neve funda.</td></tr>
+        <tr><td><b>Graus</b></td><td>15% ≈ 8,5° · 20% ≈ 11° · 25% ≈ 14° · 30% ≈ 17° · 40% ≈ 22°</td></tr>
+      </table>
+      <p class="small muted">A cor vem da inclinação máxima da pista, não da média.</p>
+    </details>
+    <p class="source">Traçado: OpenStreetMap (via ${p.area ? 'linha central da área da pista' : 'linha da pista'}). Altitudes: swisstopo swissALTI3D, a cada 10 m; inclinação por trechos de 20 m. Em pista larga, a sua linha pode mudar alguns pontos percentuais.</p>`;
+  const panel = $('#panel'); panel.hidden = false;
+  $('#favToggle').onclick = () => toggleFav(g.key);
+  for (const b of panel.querySelectorAll('.chips button')) b.onclick = () => select(g.key, +b.dataset.id);
+  drawChart(p);
+}
+
+function drawChart(p) {
+  const svg = $('#chart'), st = p.st;
+  const paint = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    const l = 40, r = 8, t = 8, b = 22;
+    const z0 = Math.floor((st.zBot - 10) / 50) * 50, z1 = Math.ceil((st.zTop + 10) / 50) * 50;
+    const X = (d) => l + d / st.L * (W - l - r), Y = (z) => t + (z1 - z) / (z1 - z0) * (H - t - b);
+    let s = '';
+    const step = (z1 - z0) > 600 ? 200 : (z1 - z0) > 250 ? 100 : 50;
+    for (let z = Math.ceil(z0 / step) * step; z <= z1; z += step)
+      s += `<line x1="${l}" x2="${W - r}" y1="${Y(z)}" y2="${Y(z)}" stroke="#e3e9ee"/><text x="${l - 5}" y="${Y(z) + 4}" text-anchor="end" font-size="11" fill="#5b6b7a">${z}</text>`;
+    const dstep = st.L > 3000 ? 1000 : st.L > 1200 ? 500 : st.L > 500 ? 200 : 100;
+    for (let d = 0; d <= st.L; d += dstep) s += `<text x="${X(d)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5b6b7a">${d >= 1000 ? (d / 1000) + ' km' : d + ' m'}</text>`;
+    for (const g of st.segs) s += `<polygon points="${X(g.d0)},${Y(z0)} ${X(g.d0)},${Y(st.at(g.d0))} ${X(g.d1)},${Y(st.at(g.d1))} ${X(g.d1)},${Y(z0)}" fill="${slopeColor(g.g)}"/>`;
+    s += `<polyline points="${p.prof.map((q) => X(q[0]) + ',' + Y(q[1])).join(' ')}" fill="none" stroke="#14202c" stroke-width="1.5"/>`;
+    s += `<line id="cx" y1="${t}" y2="${H - b}" stroke="#14202c" stroke-width="1" visibility="hidden"/>`;
+    svg.innerHTML = s;
+    const move = (e) => {
+      const rect = svg.getBoundingClientRect();
+      const d = Math.max(0, Math.min(st.L, (e.clientX - rect.left - l) / (W - l - r) * st.L));
+      const seg = st.segs.find((x) => d >= x.d0 && d <= x.d1) || st.segs.at(-1);
+      const cx = svg.querySelector('#cx'); cx.setAttribute('x1', X(d)); cx.setAttribute('x2', X(d)); cx.setAttribute('visibility', 'visible');
+      const q = p.prof.reduce((a, b2) => (Math.abs(b2[0] - d) < Math.abs(a[0] - d) ? b2 : a));
+      if (!cursor) cursor = L.circleMarker([q[2], q[3]], { radius: 8, color: '#fff', weight: 3, fillColor: slopeColor(seg.g), fillOpacity: 1 }).addTo(map);
+      cursor.setLatLng([q[2], q[3]]).setStyle({ fillColor: slopeColor(seg.g) });
+      const gtxt = seg.g < -1 ? `subida de ${fmt.pc(-seg.g)}` : `<b>${fmt.pc(seg.g)}</b> (${fmt.dg(Math.max(0, seg.g))})`;
+      $('#readout').innerHTML = `${fmt.km(d)} do topo · ${Math.round(st.at(d))} m · ${gtxt}`;
+    };
+    svg.onpointermove = move; svg.onpointerdown = move;
+  };
+  paint();
+  new ResizeObserver(paint).observe(svg);
+}
+
+// ---------- favoritos ----------
+const favKey = () => `snowview:fav:${state.resort.id}`;
+function toggleFav(key) {
+  state.favs.has(key) ? state.favs.delete(key) : state.favs.add(key);
+  store.set(favKey(), [...state.favs]);
+  draw(); renderFavs();
+  if (state.sel) { const g = state.groups.get(state.sel.key); renderPanel(g, g.ways.find((w) => w.id === state.sel.id) || g.main); }
+}
+function renderFavs() {
+  $('#favCount').textContent = state.favs.size;
+  const items = [...state.favs].map((k) => state.groups.get(k)).filter(Boolean);
+  $('#favList').innerHTML = items.length ? items.map((g) => `<li><button class="go" data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(g.main.st.L)} · máx. ${fmt.pc(g.main.st.max100.pct)}</small></span></button><button class="rm" data-k="${esc(g.key)}" aria-label="Remover">×</button></li>`).join('')
+    : '<li class="empty">Nenhuma ainda. Abra uma pista e toque em “Marcar como favorita”.</li>';
+  for (const b of document.querySelectorAll('#favList .go')) b.onclick = () => { $('#favs').hidden = true; select(b.dataset.k, null, { fly: true }); };
+  for (const b of document.querySelectorAll('#favList .rm')) b.onclick = () => toggleFav(b.dataset.k);
+}
+
+// ---------- busca ----------
+function search(q) {
+  const ul = $('#results'); q = q.trim().toLowerCase();
+  if (!q) { ul.hidden = true; return; }
+  const hits = [...state.groups.values()].filter((g) => (g.num && g.num.startsWith(q)) || g.name.toLowerCase().includes(q) || g.ways.some((w) => (w.name || '').toLowerCase().includes(q)))
+    .sort((a, b) => (+a.num || 999) - (+b.num || 999)).slice(0, 12);
+  ul.innerHTML = hits.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span>${esc(g.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nada encontrado.</li>';
+  ul.hidden = false;
+  for (const b of ul.querySelectorAll('button')) b.onclick = () => { ul.hidden = true; $('#q').value = ''; select(b.dataset.k, null, { fly: true }); };
+}
+
+// ---------- início ----------
+async function start(force = false) {
+  const resorts = await (await fetch('resorts.json')).json();
+  const want = new URLSearchParams(location.search).get('r');
+  state.resort = resorts.find((r) => r.id === want) || resorts[0];
+  $('#resortName').textContent = state.resort.name;
+  document.title = `Snow View · ${state.resort.name}`;
+  if (!map._loaded) map.setView(state.resort.center, state.resort.zoom);
+  state.favs = new Set(store.get(favKey(), []));
+  try {
+    prepare(await getData(state.resort, force));
+  } catch (e) {
+    $('#lmsg').textContent = 'Não consegui baixar os dados agora (sem internet?). Tente de novo em instantes.';
+    console.error(e); return;
+  }
+  drawLifts(); draw(); renderFavs();
+  const h = location.hash.slice(1);
+  if (h && state.groups.has(h)) select(h, null, { fly: true });
+}
+
+// eventos
+for (const b of document.querySelectorAll('.seg button')) {
+  b.classList.toggle('on', b.dataset.color === state.color);
+  b.onclick = () => { state.color = b.dataset.color; store.set('snowview:color', state.color); for (const o of document.querySelectorAll('.seg button')) o.classList.toggle('on', o === b); draw(); };
+}
+for (const r of document.querySelectorAll('input[name=base]')) {
+  r.checked = r.value === base;
+  r.onchange = () => { map.removeLayer(BASES[base]); base = r.value; BASES[base].addTo(map); store.set('snowview:base', base); };
+}
+$('#steepLayer').onchange = (e) => (e.target.checked ? STEEP.addTo(map) : map.removeLayer(STEEP));
+$('#liftLayer').onchange = drawLifts;
+$('#onlyFav').onchange = (e) => { state.onlyFav = e.target.checked; draw(); };
+$('#rebuild').onclick = () => start(true);
+$('#q').oninput = (e) => search(e.target.value);
+$('#favBtn').onclick = () => { $('#favs').hidden = !$('#favs').hidden; };
+$('#favClose').onclick = () => { $('#favs').hidden = true; };
+const closePanel = () => {
+  $('#panel').hidden = true; state.sel = null; drawSelection();
+  if (cursor) { map.removeLayer(cursor); cursor = null; }
+  history.replaceState(null, '', location.pathname + location.search);
+};
+$('#close').onclick = closePanel;
+$('#grip').onclick = () => $('#panel').classList.toggle('full');
+map.on('click', () => { $('#results').hidden = true; });
+map.on('zoomend', () => draw());
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (state.groups.has(h)) select(h, null, { fly: true }); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+start();

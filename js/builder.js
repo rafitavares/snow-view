@@ -1,0 +1,166 @@
+// Snow View — monta os dados de uma estação direto no navegador.
+// Pistas e teleféricos: OpenStreetMap (API 0.6). Altitudes: swisstopo (swissALTI3D, API de perfil).
+// O resultado fica guardado no IndexedDB do aparelho; só é refeito quando você pede.
+
+export const DATA_VERSION = 3;
+const OSM = 'https://api.openstreetmap.org/api/0.6/map.json';
+const PROFILE = 'https://api3.geo.admin.ch/rest/services/profile.json';
+
+// --- coordenadas suíças (LV95 <-> WGS84, fórmulas aproximadas oficiais da swisstopo, erro ~1 m) ---
+export function toLV95([lat, lon]) {
+  const p = (lat * 3600 - 169028.66) / 1e4, l = (lon * 3600 - 26782.5) / 1e4;
+  return [
+    2600072.37 + 211455.93 * l - 10938.51 * l * p - 0.36 * l * p * p - 44.54 * l ** 3,
+    1200147.07 + 308807.95 * p + 3745.25 * l * l + 76.63 * p * p - 194.56 * l * l * p + 119.79 * p ** 3,
+  ];
+}
+export function toWGS([E, N]) {
+  const y = (E - 2600000) / 1e6, x = (N - 1200000) / 1e6;
+  const lam = 2.6779094 + 4.728982 * y + 0.791484 * y * x + 0.1306 * y * x * x - 0.0436 * y ** 3;
+  const phi = 16.9023892 + 3.238272 * x - 0.270978 * y * y - 0.002528 * x * x - 0.0447 * y * y * x - 0.014 * x ** 3;
+  return [phi * 100 / 36, lam * 100 / 36];
+}
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const polyLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += dist(pts[i - 1], pts[i]); return s; };
+function resample(pts, n) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  const L = cum.at(-1), out = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const t = L * k / (n - 1);
+    while (j < pts.length - 2 && cum[j + 1] < t) j++;
+    const f = (t - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+    out.push([pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f]);
+  }
+  return out;
+}
+// Linha central de uma pista desenhada como área: divide o contorno nos dois pontos mais distantes
+// (topo e base) e tira a média das duas bordas.
+function centerline(ring) {
+  const r = ring.slice(0, -1);
+  let bi = 0, bj = 0, bd = 0;
+  for (let i = 0; i < r.length; i++) for (let k = i + 1; k < r.length; k++) {
+    const d = dist(r[i], r[k]); if (d > bd) { bd = d; bi = i; bj = k; }
+  }
+  const A = r.slice(bi, bj + 1), B = r.slice(bj).concat(r.slice(0, bi + 1)).reverse();
+  const n = Math.max(10, Math.round(Math.max(polyLen(A), polyLen(B)) / 15));
+  const ra = resample(A, n), rb = resample(B, n);
+  return ra.map((p, i) => [(p[0] + rb[i][0]) / 2, (p[1] + rb[i][1]) / 2]);
+}
+
+async function retry(fn, tries = 3) {
+  let err;
+  for (let k = 0; k < tries; k++) {
+    try { return await fn(); } catch (e) { err = e; await new Promise((s) => setTimeout(s, 1200 * (k + 1))); }
+  }
+  throw err;
+}
+async function pool(items, n, worker) {
+  let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; await worker(items[k], k); } }));
+}
+
+export async function buildResort(resort, onProgress = () => {}) {
+  const [w, s, e, n] = resort.bbox;
+  const tiles = [];
+  for (let x = w; x < e - 1e-9; x += 0.02) for (let y = s; y < n - 1e-9; y += 0.015)
+    tiles.push([x, y, Math.min(x + 0.02, e), Math.min(y + 0.015, n)]);
+  const nodes = {}, ways = {};
+  let done = 0;
+  onProgress({ stage: 'osm', done, total: tiles.length });
+  await pool(tiles, 4, async (b) => {
+    const j = await retry(async () => {
+      const r = await fetch(`${OSM}?bbox=${b.map((v) => v.toFixed(4)).join(',')}`);
+      if (!r.ok) throw new Error('OSM ' + r.status);
+      return r.json();
+    });
+    for (const el of j.elements) {
+      if (el.type === 'node') nodes[el.id] = [el.lat, el.lon];
+      else if (el.type === 'way' && el.tags && (el.tags['piste:type'] === 'downhill' || el.tags.aerialway)) ways[el.id] = el;
+    }
+    onProgress({ stage: 'osm', done: ++done, total: tiles.length });
+  });
+
+  const pistes = [], lifts = [];
+  for (const wy of Object.values(ways)) {
+    const g = wy.nodes.map((id) => nodes[id]).filter(Boolean);
+    if (g.length < 2) continue;
+    const geom = g.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]);
+    if (wy.tags.aerialway) { lifts.push({ id: wy.id, tags: wy.tags, geom }); continue; }
+    const closed = wy.nodes[0] === wy.nodes.at(-1) && g.length > 4;
+    const xy = g.map(toLV95);
+    const line = closed ? centerline(xy) : xy;
+    pistes.push({ id: wy.id, tags: wy.tags, area: closed, geom, lineLV: line });
+  }
+
+  done = 0;
+  onProgress({ stage: 'profile', done, total: pistes.length });
+  await pool(pistes, 4, async (p) => {
+    const L = polyLen(p.lineLV);
+    const nb = Math.min(1000, Math.max(20, Math.round(L / 8)));
+    try {
+      const j = await retry(async () => {
+        const r = await fetch(`${PROFILE}?sr=2056&nb_points=${nb}&distinct_points=true`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'LineString', coordinates: p.lineLV.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) }),
+        });
+        if (!r.ok) throw new Error('swisstopo ' + r.status);
+        return r.json();
+      });
+      p.prof = j.map((q) => [q.dist, q.alts.COMB ?? q.alts.DTM2, q.easting, q.northing]);
+    } catch (e) { p.prof = null; }
+    onProgress({ stage: 'profile', done: ++done, total: pistes.length });
+  });
+
+  const out = pistes.filter((p) => p.prof && p.prof.length > 1).map((p) => {
+    // perfil reamostrado a cada 10 m, com posição (lat/lon) de cada ponto
+    const pr = p.prof, Ltot = pr.at(-1)[0], step = 10, pts = [];
+    let j = 0;
+    for (let d = 0; d <= Ltot + 1e-6; d += step) {
+      while (j < pr.length - 2 && pr[j + 1][0] < d) j++;
+      const f = Math.min(1, Math.max(0, (d - pr[j][0]) / ((pr[j + 1][0] - pr[j][0]) || 1)));
+      const lerp = (k) => pr[j][k] + (pr[j + 1][k] - pr[j][k]) * f;
+      const ll = toWGS([lerp(2), lerp(3)]);
+      pts.push([+d.toFixed(1), +lerp(1).toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
+    }
+    if (Ltot - pts.at(-1)[0] > 2) {
+      const q = pr.at(-1), ll = toWGS([q[2], q[3]]);
+      pts.push([+q[0].toFixed(1), +q[1].toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
+    }
+    // sempre do topo para a base
+    if (pts[0][1] < pts.at(-1)[1]) {
+      const L = pts.at(-1)[0];
+      pts.reverse(); for (const q of pts) q[0] = +(L - q[0]).toFixed(1);
+    }
+    return { id: p.id, tags: p.tags, area: p.area, geom: p.geom, prof: pts };
+  });
+
+  return { version: DATA_VERSION, resort: resort.id, built: new Date().toISOString(), pistes: out, lifts };
+}
+
+// --- cache no aparelho (IndexedDB) ---
+function db() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('snowview', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('resorts');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+export async function loadCached(id) {
+  try {
+    const d = await db();
+    return await new Promise((res) => {
+      const q = d.transaction('resorts').objectStore('resorts').get(id);
+      q.onsuccess = () => res(q.result && q.result.version === DATA_VERSION ? q.result : null);
+      q.onerror = () => res(null);
+    });
+  } catch { return null; }
+}
+export async function saveCached(id, data) {
+  try {
+    const d = await db();
+    await new Promise((res) => { const t = d.transaction('resorts', 'readwrite'); t.objectStore('resorts').put(data, id); t.oncomplete = res; t.onerror = res; });
+  } catch { /* sem cache: segue funcionando nesta sessão */ }
+}
