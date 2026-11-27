@@ -48,7 +48,7 @@ Acrescente um objeto em `resorts.json`:
 }
 ```
 
-`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Ela aparece no menu de estações; também dá para abrir direto com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
+`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Opcional: `view` ([[sul, oeste], [norte, leste]]) define o enquadramento inicial, quando a estação tem rotas longas nas pontas. Ela aparece no menu de estações; também dá para abrir direto com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
 
 ## Classificação das pistas (Suíça)
 

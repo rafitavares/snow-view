@@ -343,7 +343,8 @@ async function start(force = false) {
     const pts = state.pistes.flatMap((p) => p.prof.map((q) => [q[2], q[3]]));
     const qt = (arr, f) => { const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(f * a.length))]; };
     const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
-    if (pts.length) map.fitBounds([[qt(la, 0.03), qt(lo, 0.03)], [qt(la, 0.97), qt(lo, 0.97)]], { padding: [20, 20], maxZoom: 15 });
+    if (state.resort.view) map.fitBounds(state.resort.view, { padding: [20, 20] });
+    else if (pts.length) map.fitBounds([[qt(la, 0.03), qt(lo, 0.03)], [qt(la, 0.97), qt(lo, 0.97)]], { padding: [20, 20], maxZoom: 15 });
   }
 }
 
