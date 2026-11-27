@@ -326,6 +326,7 @@ async function start(force = false) {
     prepare(await getData(state.resort, force));
     $('#loading').hidden = true;
   } catch (e) {
+    $('#loading').hidden = false;
     $('#lmsg').textContent = 'Não consegui baixar os dados agora (sem internet?). Tente de novo em instantes.';
     console.error(e); return;
   }
