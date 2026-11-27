@@ -8,8 +8,9 @@ export const SLOPE_CLASSES = [
   { max: 25, color: '#d2462b', label: '20–25%', short: '20–25%' },
   { max: 30, color: '#9c1d2c', label: '25–30%', short: '25–30%' },
   { max: 40, color: '#5c0f2b', label: '30–40%', short: '30–40%' },
-  { max: Infinity, color: '#1b0510', label: '≥ 40%', short: '≥ 40%' },
+  { max: Infinity, color: '#7b3fb8', label: '≥ 40%', short: '≥ 40%' },
 ];
+export const UPHILL_COLOR = '#000000';
 export const slopeClass = (g) => SLOPE_CLASSES.find((c) => g < c.max);
 export const slopeColor = (g) => slopeClass(g).color;
 export const deg = (pct) => Math.atan(pct / 100) * 180 / Math.PI;
@@ -103,6 +104,22 @@ export function stats(prof) {
     if (cur) out.push(cur);
     return out.filter((r) => r.d1 - r.d0 >= minLen).map((r) => ({ ...r, g: (at(r.d0) - at(r.d1)) / (r.d1 - r.d0) * 100 }));
   };
+  // subidas: trechos em que o terreno sobe pelo menos 1 m (perfil ponto a ponto, a cada ~10 m)
+  function rises(minGain = 1.0) {
+    const out = []; let lo = 0, hi = -1;
+    for (let i = 1; i < n; i++) {
+      if (hi < 0) {
+        if (z[i] < z[lo]) lo = i;
+        else if (z[i] - z[lo] >= minGain) hi = i;
+      } else if (z[i] > z[hi]) hi = i;
+      else if (z[i] < z[hi] - minGain) {
+        out.push({ d0: d[lo], d1: d[hi], gain: z[hi] - z[lo], g: -(z[hi] - z[lo]) / ((d[hi] - d[lo]) || 1) * 100 });
+        lo = i; hi = -1;
+      }
+    }
+    if (hi >= 0) out.push({ d0: d[lo], d1: d[hi], gain: z[hi] - z[lo], g: -(z[hi] - z[lo]) / ((d[hi] - d[lo]) || 1) * 100 });
+    return out;
+  }
   let len3d = 0;
   for (let i = 1; i < n; i++) len3d += Math.hypot(d[i] - d[i - 1], z[i] - z[i - 1]);
   return {
@@ -111,7 +128,7 @@ export function stats(prof) {
     max50: maxOver(50), max100: maxOver(100), max200: maxOver(200),
     segs, dist,
     flats: runs((g) => g < 4, 60),
-    uphills: runs((g) => g < -1.5, 30),
+    uphills: rises(),
     steep: runs((g) => g >= 30, 30),
     sweet: segs.reduce((s, x) => s + (x.g >= 10 && x.g < 18 ? x.d1 - x.d0 : 0), 0) / (L || 1),
     at,
@@ -135,7 +152,8 @@ export function notes(st, tags) {
   if (diff.key === 'yellow') out.push({ kind: 'info', text: 'Rota amarela: marcada e protegida contra avalanches, mas não é preparada nem patrulhada no fim do dia como uma pista. Neve natural, pode ter pedras e bossas.' });
   for (const r of st.steep.slice(0, 3)) out.push({ kind: 'warn', text: `Trecho íngreme de ${km(r.d1 - r.d0)} a ${pc(r.g)} (${dg(r.g)}) entre ${km(r.d0)} e ${km(r.d1)} do topo.` });
   for (const r of st.flats.slice(0, 3)) out.push({ kind: 'board', text: `Trecho plano de ${km(r.d1 - r.d0)} (~${pc(Math.max(0, r.g))}) a ${km(r.d0)} do topo: chegue com velocidade, sobretudo de snowboard.` });
-  for (const r of st.uphills.slice(0, 2)) out.push({ kind: 'board', text: `Pequena subida de ~${Math.round(-r.g * (r.d1 - r.d0) / 100)} m de altura a ${km(r.d0)} do topo.` });
+  for (const r of st.uphills.slice(0, 4)) out.push({ kind: 'board', text: `Subida (preto no mapa) de ${r.gain < 2 ? r.gain.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : Math.round(r.gain)} m de altura em ${km(Math.max(10, r.d1 - r.d0))}, a ${km(r.d0)} do topo.` });
+  if (st.uphills.length > 4) out.push({ kind: 'board', text: `E mais ${st.uphills.length - 4} subida(s) pequena(s), marcadas em preto.` });
   const sw = Math.round(st.sweet * 100);
   if (st.L > 300) out.push({ kind: 'board', text: `${sw}% do comprimento fica entre 10 e 18%, a faixa mais tranquila para carving leve e switch de snowboard.` });
   if (groom.groomed === false && diff.key !== 'yellow') out.push({ kind: 'info', text: `${groom.label}.` });
@@ -170,9 +188,9 @@ export function snowScore(st, widthM, groomed = true) {
   if (st.avg < 8) { s -= (8 - st.avg) * 4; reasons.push({ t: `Média baixa (${Math.round(st.avg)}%): pode faltar velocidade.`, ok: false }); }
   else if (st.avg > 18) { s -= (st.avg - 18) * 3; reasons.push({ t: `Média de ${Math.round(st.avg)}%: um pouco forte para ir devagar.`, ok: false }); }
   else reasons.push({ t: `Média de ${Math.round(st.avg)}%, dentro da faixa ideal (8–18%).`, ok: true });
-  if (st.uphills.length) { s -= 15 * st.uphills.length; reasons.push({ t: `${st.uphills.length === 1 ? 'Tem uma subida' : `Tem ${st.uphills.length} subidas`}: vai precisar soltar o pé ou remar.`, ok: false }); }
+  if (st.uphills.length) { s -= st.uphills.reduce((t, r) => t + Math.min(15, 5 + r.gain * 2), 0); reasons.push({ t: `${st.uphills.length === 1 ? 'Tem uma subida' : `Tem ${st.uphills.length} subidas`}: vai precisar soltar o pé ou remar.`, ok: false }); }
   else reasons.push({ t: 'Sem subidas.', ok: true });
-  const flatShare = st.dist[0] / (st.L || 1);
+  const flatShare = st.dist[0] / (st.L || 1); // segmentos de 50 m abaixo de 5% (inclui subidas)
   if (st.flats.length) { s -= 8 * st.flats.length + flatShare * 60; reasons.push({ t: `${st.flats.length === 1 ? 'Um trecho plano' : `${st.flats.length} trechos planos`} (${Math.round(flatShare * 100)}% do comprimento abaixo de 5%).`, ok: false }); }
   else if (flatShare > 0.05) { s -= flatShare * 60; reasons.push({ t: `${Math.round(flatShare * 100)}% do comprimento abaixo de 5%.`, ok: false }); }
   else reasons.push({ t: 'Sem trechos planos longos.', ok: true });

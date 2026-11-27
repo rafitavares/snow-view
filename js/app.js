@@ -2,7 +2,7 @@
 import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js';
 import {
   SLOPE_CLASSES, slopeColor, deg, difficultyOf, groomingOf, pisteNumber, pisteName,
-  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD,
+  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD, UPHILL_COLOR,
 } from './analysis.js';
 
 const $ = (s) => document.querySelector(s);
@@ -123,6 +123,17 @@ function drawSlope(p, layer, weight, opts = {}) {
   }
 }
 
+// subidas em preto, por cima de qualquer coloração
+function drawRises(p, layer, weight) {
+  if (p.unreliable) return;
+  for (const r of p.st.uphills) {
+    let ll = profLatLngs(p, r.d0, r.d1);
+    if (ll.length < 2) { const q = p.prof.reduce((a, b) => (Math.abs(b[0] - r.d0) < Math.abs(a[0] - r.d0) ? b : a)); const i = p.prof.indexOf(q); ll = p.prof.slice(Math.max(0, i - 1), i + 2).map((x) => [x[2], x[3]]); }
+    L.polyline(ll, { renderer, color: '#fff', weight: weight + 4, lineCap: 'round', interactive: false }).addTo(layer);
+    L.polyline(ll, { renderer, color: UPHILL_COLOR, weight, lineCap: 'round', interactive: false }).addTo(layer);
+  }
+}
+
 function draw() {
   for (const k of ['areas', 'gold', 'pistes', 'labels']) layers[k].clearLayers();
   const z = map.getZoom();
@@ -148,6 +159,7 @@ function draw() {
       L.polyline(p.geom, { renderer, color: yellow ? '#5a4a00' : '#fff', weight: yellow ? 5 : 7, opacity: yellow ? 0.6 : 0.9, interactive: false }).addTo(layers.pistes);
       L.polyline(p.geom, { renderer, color: p.diff.color, weight: 4, dashArray: yellow ? '8 6' : null }).on('click', click).addTo(layers.pistes);
     }
+    if (!p.area || !state.pistes.some((o) => !o.area && o.key === p.key)) drawRises(p, layers.pistes, state.color === 'slope' ? 5 : 5.5);
     // faixa invisível e larga em volta do traçado: tocar em qualquer ponto abre a pista
     hits.push([p.area ? profLatLngs(p) : p.geom, click]);
   }
@@ -214,6 +226,7 @@ function drawSelection() {
   const p = g.ways.find((w) => w.id === state.sel.id) || g.main;
   L.polyline(profLatLngs(p), { renderer, color: '#14202c', weight: 11, opacity: 0.85, interactive: false }).addTo(layers.sel);
   drawSlope(p, layers.sel, 6.5);
+  drawRises(p, layers.sel, 7);
   const a = p.prof[0], b = p.prof.at(-1);
   L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Topo').addTo(layers.sel);
   L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Base').addTo(layers.sel);
@@ -224,7 +237,7 @@ function legend() {
     ? SLOPE_CLASSES.map((c) => `<span><i style="background:${c.color}"></i>${c.short}</span>`)
     : [['#1f6fd1', 'Azul'], ['#d7262e', 'Vermelha'], ['#151515', 'Preta']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`)
       .concat('<span><i class="dash"></i>Amarela / freeride</span>', '<span><i style="background:#1d1d1d;height:2px"></i>Teleférico</span>');
-  items.push('<span><i class="gold"></i>Favorita</span>');
+  items.push('<span><i style="background:#000;height:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #c9d3dc"></i>Subida</span>', '<span><i class="gold"></i>Favorita</span>');
   $('#legend').innerHTML = items.join('');
 }
 
@@ -316,6 +329,7 @@ function drawChart(p) {
     for (let d = 0; d <= st.L; d += dstep) s += `<text x="${X(d)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5b6b7a">${d >= 1000 ? (d / 1000) + ' km' : d + ' m'}</text>`;
     for (const g of st.segs) s += `<polygon points="${X(g.d0)},${Y(z0)} ${X(g.d0)},${Y(st.at(g.d0))} ${X(g.d1)},${Y(st.at(g.d1))} ${X(g.d1)},${Y(z0)}" fill="${slopeColor(g.g)}"/>`;
     s += `<polyline points="${p.prof.map((q) => X(q[0]) + ',' + Y(q[1])).join(' ')}" fill="none" stroke="#14202c" stroke-width="1.5"/>`;
+    for (const r of st.uphills) s += `<polygon points="${X(r.d0)},${Y(z0)} ${X(r.d0)},${Y(st.at(r.d0))} ${X(Math.max(r.d1, r.d0 + 10))},${Y(st.at(Math.max(r.d1, r.d0 + 10)))} ${X(Math.max(r.d1, r.d0 + 10))},${Y(z0)}" fill="#000"/>`;
     s += `<line id="cx" y1="${t}" y2="${H - b}" stroke="#14202c" stroke-width="1" visibility="hidden"/>`;
     svg.innerHTML = s;
     const move = (e) => {
@@ -326,7 +340,8 @@ function drawChart(p) {
       const q = p.prof.reduce((a, b2) => (Math.abs(b2[0] - d) < Math.abs(a[0] - d) ? b2 : a));
       if (!cursor) cursor = L.circleMarker([q[2], q[3]], { radius: 8, color: '#fff', weight: 3, fillColor: slopeColor(seg.g), fillOpacity: 1 }).addTo(map);
       cursor.setLatLng([q[2], q[3]]).setStyle({ fillColor: slopeColor(seg.g) });
-      const gtxt = seg.g < -1 ? `subida de ${fmt.pc(-seg.g)}` : `<b>${fmt.pc(seg.g)}</b> (${fmt.dg(Math.max(0, seg.g))})`;
+      const up = st.uphills.find((r) => d >= r.d0 - 5 && d <= r.d1 + 5);
+      const gtxt = up ? `<b>subida</b> de ${up.gain.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m` : `<b>${fmt.pc(seg.g)}</b> (${fmt.dg(Math.max(0, seg.g))})`;
       $('#readout').innerHTML = `${fmt.km(d)} do topo · ${Math.round(st.at(d))} m · ${gtxt}`;
     };
     svg.onpointermove = move; svg.onpointerdown = move;

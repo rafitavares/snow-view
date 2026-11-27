@@ -17,6 +17,7 @@ Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Y
   - perfil de descida colorido: passando o dedo no gráfico, o ponto correspondente aparece no mapa;
   - quanto da pista fica em cada faixa de inclinação;
   - avisos: trechos acima do limite da cor, rampas, planos, subidas e dicas para snowboard.
+- **Subidas em preto:** qualquer trecho em que o terreno sobe pelo menos 1 m aparece em preto, com borda branca, no mapa e no perfil. O painel lista a altura e a posição de cada subida.
 - **Filtros:** por cor (azul, vermelha, preta, amarela) e por inclinação máxima, que considera o trecho mais forte de 100 m da pista, não a cor. Assim uma azul com rampa forte também sai do mapa.
 - **Melhores para snowboard:** cada pista recebe uma nota de 0 a 100 para descer tranquilo, com carving leve, switch e sem pegar muita velocidade. A nota vale:
   - média de inclinação entre 8 e 18%;
