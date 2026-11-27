@@ -316,9 +316,13 @@ function search(q) {
 // ---------- início ----------
 async function start(force = false) {
   const resorts = await (await fetch('resorts.json')).json();
-  const want = new URLSearchParams(location.search).get('r');
+  const want = new URLSearchParams(location.search).get('r') || store.get('snowview:resort', null);
   state.resort = resorts.find((r) => r.id === want) || resorts[0];
-  $('#resortName').textContent = state.resort.name;
+  store.set('snowview:resort', state.resort.id);
+  const sel = $('#resortSel');
+  sel.innerHTML = resorts.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  sel.value = state.resort.id;
+  sel.onchange = () => { store.set('snowview:resort', sel.value); location.href = location.pathname + '?r=' + encodeURIComponent(sel.value); };
   document.title = `Snow View · ${state.resort.name}`;
   if (!map._loaded) map.setView(state.resort.center, state.resort.zoom);
   state.favs = new Set(store.get(favKey(), []));

@@ -6,5 +6,29 @@
     "bbox": [9.14, 46.79, 9.31, 46.89],
     "center": [46.838, 9.225],
     "zoom": 13
+  },
+  {
+    "id": "flumserberg",
+    "name": "Flumserberg",
+    "country": "CH",
+    "bbox": [9.19, 47.03, 9.37, 47.12],
+    "center": [47.083, 9.278],
+    "zoom": 13
+  },
+  {
+    "id": "brunni",
+    "name": "Brunni-Alpthal",
+    "country": "CH",
+    "bbox": [8.66, 47.0, 8.76, 47.07],
+    "center": [47.038, 8.705],
+    "zoom": 14
+  },
+  {
+    "id": "hochybrig",
+    "name": "Hoch-Ybrig",
+    "country": "CH",
+    "bbox": [8.74, 46.985, 8.87, 47.055],
+    "center": [47.015, 8.8],
+    "zoom": 14
   }
 ]

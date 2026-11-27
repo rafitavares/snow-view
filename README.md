@@ -4,7 +4,7 @@ Mapa interativo de pistas de esqui com o perfil de inclinação de cada pista, d
 
 **Abrir o app:** https://rafitavares.github.io/snow-view/
 
-Primeira estação: **Flims Laax Falera**.
+Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal** e **Hoch-Ybrig**. Escolha a estação no menu ao lado do nome Snow View.
 
 ## O que faz
 
@@ -48,7 +48,7 @@ Acrescente um objeto em `resorts.json`:
 }
 ```
 
-`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Depois abra o app com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
+`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Ela aparece no menu de estações; também dá para abrir direto com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
 
 ## Classificação das pistas (Suíça)
 
