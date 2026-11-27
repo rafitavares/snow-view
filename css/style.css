@@ -112,6 +112,7 @@ details.explain td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-
 /* rótulos das pistas no mapa */
 .pnum{font:700 12px/18px var(--cond);color:#fff;text-align:center;border-radius:5px;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap}
 .pnum.yellow{color:#3b2f00}
+.pnum.dot{width:18px;height:18px;line-height:15px;border-radius:50%;font-size:16px;cursor:pointer}
 .pnum.fav{box-shadow:0 0 0 2.5px var(--gold),0 1px 3px rgba(0,0,0,.35)}
 .leaflet-tooltip.lift{font:600 12px var(--font)}
 .leaflet-control-attribution{font-size:10px}

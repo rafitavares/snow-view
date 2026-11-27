@@ -30,7 +30,8 @@ const state = {
 
 const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true, zoomSnap: 0.5 });
 L.control.zoom({ position: 'bottomright' }).addTo(map);
-const renderer = L.canvas({ tolerance: 10 });
+const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+const renderer = L.canvas({ tolerance: coarse ? 16 : 10 });
 const layers = {
   areas: L.layerGroup().addTo(map), gold: L.layerGroup().addTo(map), pistes: L.layerGroup().addTo(map),
   lifts: L.layerGroup().addTo(map), sel: L.layerGroup().addTo(map), labels: L.layerGroup().addTo(map),
@@ -78,8 +79,11 @@ function prepare(data) {
     for (const w of g.ways) {
       const tw = parseFloat(w.tags.width);
       w.width = w.area ? areaWidth(w.geom, w.st.L) : (tw > 0 ? tw : g.width);
+      // área desenhada de forma irregular: a linha central não segue a pista e o perfil não vale
+      w.unreliable = w.area && (w.st.uphills.length >= 3 || w.st.max100.pct > 55 || (w.width != null && w.width > 120));
       w.snow = w.tags.highway
         ? { score: null, reasons: ['É uma rua ou caminho usado para descer de esqui, não uma pista.'] }
+        : w.unreliable ? { score: null, reasons: ['Perfil não confiável: a área desta pista no mapa é irregular, e a linha central não segue a descida.'] }
         : snowScore(w.st, w.width, !(w.groom.groomed === false || w.diff.key === 'yellow'));
     }
     g.ways.sort((a, b) => String(a.num?.sub || '').localeCompare(String(b.num?.sub || ''), 'pt', { numeric: true }) || b.st.L - a.st.L);
@@ -105,7 +109,7 @@ const visible = (p) => {
   if (state.onlyFav && !state.favs.has(p.key)) return false;
   const f = state.filt;
   if (['blue', 'red', 'black', 'yellow'].includes(p.diff.key) && !f.diffs.includes(p.diff.key)) return false;
-  if (f.maxSlope < 50 && p.st.max100.pct > f.maxSlope) return false;
+  if (f.maxSlope < 50 && (p.unreliable || p.st.max100.pct > f.maxSlope)) return false;
   if (f.snowOnly && !(p.snow.score >= SNOW_GOOD)) return false;
   return true;
 };
@@ -122,6 +126,7 @@ function drawSlope(p, layer, weight, opts = {}) {
 function draw() {
   for (const k of ['areas', 'gold', 'pistes', 'labels']) layers[k].clearLayers();
   const z = map.getZoom();
+  const hits = [];
   for (const p of state.pistes) {
     if (!visible(p)) continue;
     const click = (e) => { L.DomEvent.stop(e); select(p.key, p.id); };
@@ -143,7 +148,11 @@ function draw() {
       L.polyline(p.geom, { renderer, color: yellow ? '#5a4a00' : '#fff', weight: yellow ? 5 : 7, opacity: yellow ? 0.6 : 0.9, interactive: false }).addTo(layers.pistes);
       L.polyline(p.geom, { renderer, color: p.diff.color, weight: 4, dashArray: yellow ? '8 6' : null }).on('click', click).addTo(layers.pistes);
     }
+    // faixa invisível e larga em volta do traçado: tocar em qualquer ponto abre a pista
+    hits.push([p.area ? profLatLngs(p) : p.geom, click]);
   }
+  for (const [ll, click] of hits)
+    L.polyline(ll, { renderer, color: '#000', opacity: 0, weight: coarse ? 22 : 14, interactive: true }).on('click', click).addTo(layers.pistes);
   // rótulos com o número da pista
   if (z >= 13) {
     for (const g of state.groups.values()) {
@@ -155,6 +164,17 @@ function draw() {
       L.marker([mid[2], mid[3]], {
         icon: L.divIcon({ className: '', html: `<div class="${cls}" style="background:${g.diff.color};width:${w}px">${esc(g.num)}</div>`, iconSize: [w, 18], iconAnchor: [w / 2, 9] }),
         keyboard: false,
+      }).on('click', () => select(g.key)).addTo(layers.labels);
+    }
+  }
+  if (z >= 14) {
+    for (const g of state.groups.values()) {
+      if (g.num || g.main.st.L < 250 || g.main.tags.highway || !g.ways.some(visible)) continue;
+      const pr = g.main.prof, mid = pr[Math.floor(pr.length / 2)];
+      const cls = `pnum dot ${g.diff.key === 'yellow' ? 'yellow' : ''} ${state.favs.has(g.key) ? 'fav' : ''}`;
+      L.marker([mid[2], mid[3]], {
+        icon: L.divIcon({ className: '', html: `<div class="${cls}" style="background:${g.diff.color}" title="${esc(g.name)}">•</div>`, iconSize: [18, 18], iconAnchor: [9, 9] }),
+        keyboard: false, title: g.name,
       }).on('click', () => select(g.key)).addTo(layers.labels);
     }
   }
@@ -181,9 +201,15 @@ function drawSelection() {
   layers.sel.clearLayers();
   if (!state.sel) return;
   const g = state.groups.get(state.sel.key); if (!g) return;
+  // a pista inteira (todos os trechos com o mesmo número) em destaque
   for (const w of g.ways) {
-    if (w.id === state.sel.id) continue;
-    L.polyline(profLatLngs(w), { renderer, color: '#14202c', weight: 3, opacity: 0.55, dashArray: '4 4', interactive: false }).addTo(layers.sel);
+    if (w.area) L.polygon(w.geom, { renderer, color: '#14202c', weight: 2, fill: true, fillColor: w.diff.color, fillOpacity: 0.28, interactive: false }).addTo(layers.sel);
+  }
+  for (const w of g.ways) {
+    if (w.id === state.sel.id || (w.area && g.ways.some((o) => !o.area))) continue;
+    const ll = profLatLngs(w);
+    L.polyline(ll, { renderer, color: '#14202c', weight: 9, opacity: 0.8, interactive: false }).addTo(layers.sel);
+    L.polyline(ll, { renderer, color: w.diff.color, weight: 5, interactive: false }).addTo(layers.sel);
   }
   const p = g.ways.find((w) => w.id === state.sel.id) || g.main;
   L.polyline(profLatLngs(p), { renderer, color: '#14202c', weight: 11, opacity: 0.85, interactive: false }).addTo(layers.sel);
@@ -210,7 +236,9 @@ function select(key, id, opts = {}) {
   if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
   drawSelection();
   renderPanel(g, p);
-  if (opts.fly) map.flyToBounds(L.latLngBounds(g.ways.flatMap((w) => profLatLngs(w))), { padding: [60, 60], maxZoom: 16, duration: 0.6 });
+  const gb = L.latLngBounds(g.ways.flatMap((w) => profLatLngs(w)));
+  if (opts.fly) map.flyToBounds(gb, { padding: [60, 60], maxZoom: 16, duration: 0.6 });
+  else if (!map.getBounds().contains(gb)) map.flyToBounds(gb, { padding: [60, 60], maxZoom: map.getZoom(), duration: 0.5 });
 }
 
 function renderPanel(g, p) {
@@ -245,6 +273,7 @@ function renderPanel(g, p) {
       <div class="stat"><b>${fmt.pc(st.max100.pct)}</b><small>máx. 100 m · ${fmt.dg(st.max100.pct)}</small></div>
       <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>máx. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
     </div>
+    ${p.unreliable ? '<ul class="notes"><li class="warn">Perfil não confiável: esta pista está desenhada no mapa como uma área grande e irregular, e a linha central usada para medir não segue a descida. Use os números com cautela.</li></ul>' : ''}
     ${snowBox(p)}
     <h3>Perfil de descida</h3>
     <div class="chart"><svg id="chart" role="img" aria-label="Perfil de altitude colorido por inclinação"></svg></div>
