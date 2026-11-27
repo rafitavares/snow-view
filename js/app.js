@@ -338,6 +338,10 @@ async function start(force = false) {
   drawLifts(); draw(); renderFavs();
   const h = location.hash.slice(1);
   if (h && state.groups.has(h)) select(h, null, { fly: true });
+  else { // enquadra todas as pistas da estação
+    const b = L.latLngBounds(state.pistes.flatMap((p) => p.geom));
+    if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 15 });
+  }
 }
 
 // eventos
