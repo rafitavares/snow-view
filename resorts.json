@@ -183,12 +183,16 @@
     "zoom": 14,
     "official": [
       {
-        "label": "Wurmberg no site de turismo de Braunlage",
-        "url": "https://www.braunlage.de/en/poi/skiing-area-wurmberg"
+        "label": "Pistenplan Wurmberg 2026/27 (skiresort.ch)",
+        "url": "https://www.skiresort.ch/skigebiet/wurmberg-braunlage/pistenplan/"
       },
       {
-        "label": "Mapa de pistas 2025/26 (skiresort.info, não oficial)",
-        "url": "https://www.skiresort.info/ski-resort/wurmberg-braunlage/trail-map"
+        "label": "Site oficial Wurmbergseilbahn",
+        "url": "https://www.wurmberg-seilbahn.de"
+      },
+      {
+        "label": "Wurmberg no site de turismo de Braunlage",
+        "url": "https://www.braunlage.de/en/poi/skiing-area-wurmberg"
       }
     ]
   }
