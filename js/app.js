@@ -52,7 +52,7 @@ async function getData(resort, force) {
   const d = await buildResort(resort, ({ stage, done, total }) => {
     const share = stage === 'osm' ? 0.2 * done / total : 0.2 + 0.8 * done / total;
     $('#lbar').style.width = (share * 100).toFixed(1) + '%';
-    $('#lmsg').textContent = stage === 'osm' ? `Buscando pistas no OpenStreetMap… ${done}/${total}` : `Calculando perfis com a swisstopo… ${done}/${total} pistas`;
+    $('#lmsg').textContent = stage === 'osm' ? `Buscando pistas no OpenStreetMap…${total > 1 ? ` ${done}/${total}` : ''}` : `Calculando perfis com a swisstopo… ${done}/${total} pistas`;
   });
   await saveCached(resort.id, d);
   box.hidden = true;

@@ -63,12 +63,40 @@ async function pool(items, n, worker) {
   await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; await worker(items[k], k); } }));
 }
 
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+
+// Uma consulta só, com pistas e teleféricos (mais leve para o OpenStreetMap)
+async function fromOverpass([w, s, e, n]) {
+  const q = `[out:json][timeout:60];(way["piste:type"="downhill"](${s},${w},${n},${e});way["aerialway"](${s},${w},${n},${e}););out body;>;out skel qt;`;
+  for (const url of OVERPASS) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 70000);
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j.elements && j.elements.length) return j.elements;
+    } catch { /* tenta o próximo servidor */ }
+  }
+  return null;
+}
+
 export async function buildResort(resort, onProgress = () => {}) {
   const [w, s, e, n] = resort.bbox;
+  const nodes = {}, ways = {};
+  const take = (el) => {
+    if (el.type === 'node') nodes[el.id] = [el.lat, el.lon];
+    else if (el.type === 'way' && el.tags && (el.tags['piste:type'] === 'downhill' || el.tags.aerialway)) ways[el.id] = el;
+  };
+  onProgress({ stage: 'osm', done: 0, total: 1 });
+  const ov = await fromOverpass(resort.bbox);
+  if (ov) { ov.forEach(take); onProgress({ stage: 'osm', done: 1, total: 1 }); }
+  else await fromApi();
+
+  async function fromApi() {
   const tiles = [];
   for (let x = w; x < e - 1e-9; x += 0.02) for (let y = s; y < n - 1e-9; y += 0.015)
     tiles.push([x, y, Math.min(x + 0.02, e), Math.min(y + 0.015, n)]);
-  const nodes = {}, ways = {};
   let done = 0;
   onProgress({ stage: 'osm', done, total: tiles.length });
   await pool(tiles, 3, async (b) => {
@@ -77,12 +105,10 @@ export async function buildResort(resort, onProgress = () => {}) {
       if (!r.ok) throw new Error('OSM ' + r.status);
       return r.json();
     });
-    for (const el of j.elements) {
-      if (el.type === 'node') nodes[el.id] = [el.lat, el.lon];
-      else if (el.type === 'way' && el.tags && (el.tags['piste:type'] === 'downhill' || el.tags.aerialway)) ways[el.id] = el;
-    }
+    j.elements.forEach(take);
     onProgress({ stage: 'osm', done: ++done, total: tiles.length });
   });
+  }
 
   const pistes = [], lifts = [];
   for (const wy of Object.values(ways)) {
@@ -96,7 +122,7 @@ export async function buildResort(resort, onProgress = () => {}) {
     pistes.push({ id: wy.id, tags: wy.tags, area: closed, geom, lineLV: line });
   }
 
-  done = 0;
+  let done = 0;
   onProgress({ stage: 'profile', done, total: pistes.length });
   await pool(pistes, 4, async (p) => {
     const L = polyLen(p.lineLV);

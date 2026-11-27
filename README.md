@@ -29,7 +29,7 @@ Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal** e **Hoch-
 | Altitudes | swisstopo, modelo swissALTI3D (API de perfil `api3.geo.admin.ch`) |
 | Mapas de fundo | swisstopo WMTS (Open Government Data, uso livre) |
 
-Na primeira vez que abre uma estação, o app busca tudo direto no navegador e guarda no aparelho (IndexedDB). Isso leva de 1 a 2 minutos. O botão **Camadas → Atualizar dados da estação** refaz a busca.
+Os dados de cada estação ficam prontos em `data/<estação>.json`. Quem monta esses arquivos é o GitHub Actions (`.github/workflows/build-data.yml`), que roda sozinho quando `resorts.json` muda e uma vez por mês, para pegar mudanças nas pistas. O app abre esses arquivos na hora. Se o arquivo de uma estação ainda não existir, o app busca os dados direto no navegador (leva 1 a 2 minutos) e guarda no aparelho.
 
 **Limites:** a inclinação é medida ao longo da linha da pista no OpenStreetMap. Em pista desenhada como área, o app usa a linha central da área. Em pista larga, o caminho que você faz pode mudar a inclinação de um trecho curto em alguns pontos percentuais.
 
