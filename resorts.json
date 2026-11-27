@@ -164,5 +164,32 @@
         "url": "https://www.davosklostersmountains.ch"
       }
     ]
+  },
+  {
+    "id": "wurmberg",
+    "name": "Wurmberg – Braunlage (DE)",
+    "country": "DE",
+    "dem": "eudem25m",
+    "bbox": [
+      10.58,
+      51.715,
+      10.66,
+      51.775
+    ],
+    "center": [
+      51.745,
+      10.62
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Wurmberg no site de turismo de Braunlage",
+        "url": "https://www.braunlage.de/en/poi/skiing-area-wurmberg"
+      },
+      {
+        "label": "Mapa de pistas 2025/26 (skiresort.info, não oficial)",
+        "url": "https://www.skiresort.info/ski-resort/wurmberg-braunlage/trail-map"
+      }
+    ]
   }
 ]

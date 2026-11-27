@@ -4,7 +4,7 @@ Mapa interativo de pistas de esqui com o perfil de inclinação de cada pista, d
 
 **Abrir o app:** https://rafitavares.github.io/snow-view/
 
-Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybrig**, **Davos Klosters – Parsenn** e **Davos – Jakobshorn**. Escolha a estação no menu ao lado do nome Snow View.
+Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybrig**, **Davos Klosters – Parsenn** **Davos – Jakobshorn** e, na Alemanha, **Wurmberg – Braunlage**. Escolha a estação no menu ao lado do nome Snow View.
 
 ## O que faz
 
@@ -39,7 +39,8 @@ Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Y
 |---|---|
 | Traçado das pistas e teleféricos | [OpenStreetMap](https://www.openstreetmap.org/copyright) (API 0.6) |
 | Altitudes | swisstopo, modelo swissALTI3D (API de perfil `api3.geo.admin.ch`) |
-| Mapas de fundo | swisstopo WMTS (Open Government Data, uso livre) |
+| Mapas de fundo | swisstopo WMTS (Open Government Data, uso livre); fora da Suíça: OpenTopoMap, OpenStreetMap, Esri World Imagery |
+| Altitudes fora da Suíça | EU-DEM 25 m via [Open Topo Data](https://www.opentopodata.org) |
 
 Os dados de cada estação ficam prontos em `data/<estação>.json`. Quem monta esses arquivos é o GitHub Actions (`.github/workflows/build-data.yml`), que roda sozinho quando `resorts.json` muda e uma vez por mês, para pegar mudanças nas pistas. O app abre esses arquivos na hora. Se o arquivo de uma estação ainda não existir, o app busca os dados direto no navegador (leva 1 a 2 minutos) e guarda no aparelho.
 
@@ -60,7 +61,7 @@ Acrescente um objeto em `resorts.json`:
 }
 ```
 
-`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Opcional: `view` ([[sul, oeste], [norte, leste]]) define o enquadramento inicial, quando a estação tem rotas longas nas pontas. Ela aparece no menu de estações; também dá para abrir direto com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
+`bbox` é a área no mapa: oeste, sul, leste, norte, em graus. Fora da Suíça, use `"country"` com o código do país e `"dem": "eudem25m"`: as altitudes vêm do EU-DEM 25 m (Open Topo Data), e o fundo passa a ser OpenTopoMap, OpenStreetMap e foto aérea da Esri. Opcional: `view` ([[sul, oeste], [norte, leste]]) define o enquadramento inicial, quando a estação tem rotas longas nas pontas. Ela aparece no menu de estações; também dá para abrir direto com `?r=davos` no fim do endereço. As altitudes vêm da swisstopo, então isso funciona para estações na Suíça.
 
 ## Classificação das pistas (Suíça)
 

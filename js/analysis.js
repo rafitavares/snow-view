@@ -68,7 +68,7 @@ export function pisteName(tags) {
 }
 
 // Estatísticas de um perfil [[d, z, lat, lon], ...] (do topo para a base, passo ~10 m)
-export function stats(prof) {
+export function stats(prof, opts = {}) {
   const d = prof.map((p) => p[0]), z = prof.map((p) => p[1]);
   const L = d.at(-1), n = prof.length;
   const zTop = Math.max(...z), zBot = Math.min(...z);
@@ -128,7 +128,7 @@ export function stats(prof) {
     max50: maxOver(50), max100: maxOver(100), max200: maxOver(200),
     segs, dist,
     flats: runs((g) => g < 4, 60),
-    uphills: rises(),
+    uphills: rises(opts.minGain || 1.0),
     steep: runs((g) => g >= 30, 30),
     sweet: segs.reduce((s, x) => s + (x.g >= 10 && x.g < 18 ? x.d1 - x.d0 : 0), 0) / (L || 1),
     at,

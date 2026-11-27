@@ -14,11 +14,21 @@ const store = {
 
 const WMTS = (layer, ext = 'jpeg') => `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.${ext}`;
 const ATTR = '© <a href="https://www.swisstopo.admin.ch">swisstopo</a> · pistas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const BASES = {
-  winter: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
-  color: L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR }),
-  image: L.tileLayer(WMTS('ch.swisstopo.swissimage'), { crossOrigin: 'anonymous', maxNativeZoom: 19, maxZoom: 19, attribution: ATTR }),
+const OSM_ATTR = 'pistas e mapa © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+// Suíça: cartas da swisstopo. Outros países: OpenTopoMap, OpenStreetMap e foto aérea da Esri.
+const BASE_SETS = {
+  CH: {
+    winter: ['Carta de inverno', () => L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe-winter'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR })],
+    color: ['Carta nacional', () => L.tileLayer(WMTS('ch.swisstopo.pixelkarte-farbe'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, attribution: ATTR })],
+    image: ['Foto aérea', () => L.tileLayer(WMTS('ch.swisstopo.swissimage'), { crossOrigin: 'anonymous', maxNativeZoom: 19, maxZoom: 19, attribution: ATTR })],
+  },
+  INT: {
+    winter: ['Carta topográfica', () => L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: 'mapa © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA) · ' + OSM_ATTR })],
+    color: ['OpenStreetMap', () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 19, attribution: OSM_ATTR })],
+    image: ['Foto aérea', () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 19, attribution: 'foto © Esri, Maxar, Earthstar Geographics · pistas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' })],
+  },
 };
+let BASES = {};
 const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { crossOrigin: 'anonymous', maxNativeZoom: 17, maxZoom: 19, opacity: 0.55 });
 
 const state = {
@@ -37,7 +47,6 @@ const layers = {
   lifts: L.layerGroup().addTo(map), sel: L.layerGroup().addTo(map), labels: L.layerGroup().addTo(map),
 };
 let base = store.get('snowview:base', 'winter');
-BASES[base].addTo(map);
 let cursor = null;
 
 // ---------- dados ----------
@@ -62,9 +71,10 @@ async function getData(resort, force) {
 }
 
 function prepare(data) {
+  state.dem = data.dem || 'swisstopo';
   state.pistes = data.pistes.map((p) => {
     const num = pisteNumber(p.tags);
-    const st = stats(p.prof);
+    const st = stats(p.prof, { minGain: data.dem && data.dem !== 'swisstopo' ? 2 : 1 });
     return { ...p, num, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags), st,
       key: num ? 'n' + num.main : 'w' + p.id };
   });
@@ -307,7 +317,7 @@ function renderPanel(g, p) {
       </table>
       <p class="small muted">A cor vem da inclinação máxima da pista, não da média.</p>
     </details>
-    <p class="source">Traçado: OpenStreetMap (via ${p.area ? 'linha central da área da pista' : 'linha da pista'}). Altitudes: swisstopo swissALTI3D, a cada 10 m; inclinação por trechos de 50 m (20 m em pistas curtas). Em pista larga, a sua linha pode mudar alguns pontos percentuais.</p>`;
+    <p class="source">Traçado: OpenStreetMap (via ${p.area ? 'linha central da área da pista' : 'linha da pista'}). Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D (2 m), a cada 10 m' : 'EU-DEM 25 m via Open Topo Data, a cada 20 m (menos preciso que na Suíça: subidas só a partir de 2 m)'}; inclinação por trechos de 50 m (20 m em pistas curtas). Em pista larga, a sua linha pode mudar alguns pontos percentuais.</p>`;
   const panel = $('#panel'); panel.hidden = false;
   $('#favToggle').onclick = () => toggleFav(g.key);
   for (const b of panel.querySelectorAll('.chips button')) b.onclick = () => select(g.key, +b.dataset.id);
@@ -433,6 +443,14 @@ async function start(force = false) {
   sel.onchange = () => { store.set('snowview:resort', sel.value); location.href = location.pathname + '?r=' + encodeURIComponent(sel.value); };
   document.title = `Snow View · ${state.resort.name}`;
   if (!map._loaded) map.setView(state.resort.center, state.resort.zoom);
+  // mapa de fundo conforme o país
+  for (const l of Object.values(BASES)) map.removeLayer(l);
+  const set = BASE_SETS[state.resort.country === 'CH' ? 'CH' : 'INT'];
+  BASES = Object.fromEntries(Object.entries(set).map(([k, [, f]]) => [k, f()]));
+  for (const r of document.querySelectorAll('input[name=base]')) { r.nextSibling.textContent = ' ' + set[r.value][0]; r.checked = r.value === base; }
+  BASES[base].addTo(map);
+  $('#steepRow').hidden = state.resort.country !== 'CH';
+  if (state.resort.country !== 'CH') map.removeLayer(STEEP);
   state.favs = new Set(store.get(favKey(), []));
   try {
     prepare(await getData(state.resort, force));

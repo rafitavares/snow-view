@@ -21,6 +21,36 @@ export function toWGS([E, N]) {
   return [phi * 100 / 36, lam * 100 / 36];
 }
 
+// Projeção métrica: LV95 na Suíça (precisa para a API da swisstopo); fora dela, plano local em metros
+function projection(resort) {
+  if ((resort.dem || 'swisstopo') === 'swisstopo') return { fwd: toLV95, inv: toWGS };
+  const [lat0, lon0] = resort.center, R = 6371008.8, k = Math.cos(lat0 * Math.PI / 180);
+  return {
+    fwd: ([la, lo]) => [(lo - lon0) * Math.PI / 180 * R * k, (la - lat0) * Math.PI / 180 * R],
+    inv: ([x, y]) => [lat0 + y / R * 180 / Math.PI, lon0 + x / (R * k) * 180 / Math.PI],
+  };
+}
+
+// Altitudes pelo Open Topo Data (EU-DEM 25 m): até 100 pontos por consulta, 1 consulta por segundo
+const OTD = 'https://api.opentopodata.org/v1/';
+let otdLast = 0;
+async function otdElevations(dataset, latlngs) {
+  const out = [];
+  for (let i = 0; i < latlngs.length; i += 100) {
+    const chunk = latlngs.slice(i, i + 100);
+    const wait = otdLast + 1150 - Date.now(); if (wait > 0) await new Promise((s) => setTimeout(s, wait));
+    const j = await retry(async () => {
+      otdLast = Date.now();
+      const r = await fetch(OTD + dataset, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locations: chunk.map(([a, b]) => `${a.toFixed(6)},${b.toFixed(6)}`).join('|'), interpolation: 'cubic' }) });
+      if (!r.ok) throw new Error('opentopodata ' + r.status);
+      return r.json();
+    }, 6);
+    for (const x of j.results) out.push(x.elevation);
+  }
+  return out;
+}
+
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const polyLen = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += dist(pts[i - 1], pts[i]); return s; };
 function resample(pts, n) {
@@ -110,6 +140,7 @@ export async function buildResort(resort, onProgress = () => {}) {
   });
   }
 
+  const proj = projection(resort), dem = resort.dem || 'swisstopo';
   const pistes = [], lifts = [];
   for (const wy of Object.values(ways)) {
     const g = wy.nodes.map((id) => nodes[id]).filter(Boolean);
@@ -117,15 +148,25 @@ export async function buildResort(resort, onProgress = () => {}) {
     const geom = g.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]);
     if (wy.tags.aerialway) { lifts.push({ id: wy.id, tags: wy.tags, geom }); continue; }
     const closed = wy.nodes[0] === wy.nodes.at(-1) && g.length > 4;
-    const xy = g.map(toLV95);
+    const xy = g.map(proj.fwd);
     const line = closed ? centerline(xy) : xy;
     pistes.push({ id: wy.id, tags: wy.tags, area: closed, geom, lineLV: line });
   }
 
   let done = 0;
   onProgress({ stage: 'profile', done, total: pistes.length });
-  await pool(pistes, 4, async (p) => {
+  await pool(pistes, dem === 'swisstopo' ? 4 : 1, async (p) => {
     const L = polyLen(p.lineLV);
+    if (dem !== 'swisstopo') {
+      try {
+        const pts = resample(p.lineLV, Math.max(2, Math.round(L / 20) + 1));
+        const zs = await otdElevations(dem, pts.map(proj.inv));
+        let d0 = 0;
+        p.prof = pts.map((q, i) => { if (i) d0 += dist(pts[i - 1], q); return [d0, zs[i], q[0], q[1]]; }).filter((q) => q[1] != null);
+      } catch (e) { p.prof = null; }
+      onProgress({ stage: 'profile', done: ++done, total: pistes.length });
+      return;
+    }
     const nb = Math.min(1000, Math.max(20, Math.round(L / 8)));
     try {
       const j = await retry(async () => {
@@ -149,11 +190,11 @@ export async function buildResort(resort, onProgress = () => {}) {
       while (j < pr.length - 2 && pr[j + 1][0] < d) j++;
       const f = Math.min(1, Math.max(0, (d - pr[j][0]) / ((pr[j + 1][0] - pr[j][0]) || 1)));
       const lerp = (k) => pr[j][k] + (pr[j + 1][k] - pr[j][k]) * f;
-      const ll = toWGS([lerp(2), lerp(3)]);
+      const ll = proj.inv([lerp(2), lerp(3)]);
       pts.push([+d.toFixed(1), +lerp(1).toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
     }
     if (Ltot - pts.at(-1)[0] > 2) {
-      const q = pr.at(-1), ll = toWGS([q[2], q[3]]);
+      const q = pr.at(-1), ll = proj.inv([q[2], q[3]]);
       pts.push([+q[0].toFixed(1), +q[1].toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
     }
     // sempre do topo para a base
@@ -164,7 +205,7 @@ export async function buildResort(resort, onProgress = () => {}) {
     return { id: p.id, tags: p.tags, area: p.area, geom: p.geom, prof: pts };
   });
 
-  return { version: DATA_VERSION, resort: resort.id, built: new Date().toISOString(), pistes: out, lifts };
+  return { version: DATA_VERSION, resort: resort.id, dem, built: new Date().toISOString(), pistes: out, lifts };
 }
 
 // --- cache no aparelho (IndexedDB) ---
