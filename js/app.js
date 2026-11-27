@@ -331,7 +331,8 @@ async function start(force = false) {
     $('#loading').hidden = true;
   } catch (e) {
     $('#loading').hidden = false;
-    $('#lmsg').textContent = 'Não consegui baixar os dados agora (sem internet?). Tente de novo em instantes.';
+    $('#lmsg').textContent = 'Não consegui baixar os dados agora (sem internet, ou o OpenStreetMap pediu uma pausa). Tente de novo em um minuto.';
+    $('#retry').hidden = false; $('#retry').onclick = () => { $('#retry').hidden = true; start(true); };
     console.error(e); return;
   }
   drawLifts(); draw(); renderFavs();

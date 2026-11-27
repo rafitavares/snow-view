@@ -50,10 +50,11 @@ function centerline(ring) {
   return ra.map((p, i) => [(p[0] + rb[i][0]) / 2, (p[1] + rb[i][1]) / 2]);
 }
 
-async function retry(fn, tries = 3) {
+// tenta de novo com espera crescente (o OpenStreetMap limita muitas consultas seguidas)
+async function retry(fn, tries = 6) {
   let err;
   for (let k = 0; k < tries; k++) {
-    try { return await fn(); } catch (e) { err = e; await new Promise((s) => setTimeout(s, 1200 * (k + 1))); }
+    try { return await fn(); } catch (e) { err = e; await new Promise((s) => setTimeout(s, 1500 * 2 ** k)); }
   }
   throw err;
 }
@@ -70,7 +71,7 @@ export async function buildResort(resort, onProgress = () => {}) {
   const nodes = {}, ways = {};
   let done = 0;
   onProgress({ stage: 'osm', done, total: tiles.length });
-  await pool(tiles, 4, async (b) => {
+  await pool(tiles, 3, async (b) => {
     const j = await retry(async () => {
       const r = await fetch(`${OSM}?bbox=${b.map((v) => v.toFixed(4)).join(',')}`);
       if (!r.ok) throw new Error('OSM ' + r.status);
