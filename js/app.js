@@ -339,8 +339,11 @@ async function start(force = false) {
   const h = location.hash.slice(1);
   if (h && state.groups.has(h)) select(h, null, { fly: true });
   else { // enquadra todas as pistas da estação
-    const b = L.latLngBounds(state.pistes.flatMap((p) => p.geom));
-    if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 15 });
+    // usa a faixa de 3% a 97% dos pontos, para rotas longas nas pontas não afastarem o zoom
+    const pts = state.pistes.flatMap((p) => p.prof.map((q) => [q[2], q[3]]));
+    const qt = (arr, f) => { const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(f * a.length))]; };
+    const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
+    if (pts.length) map.fitBounds([[qt(la, 0.03), qt(lo, 0.03)], [qt(la, 0.97), qt(lo, 0.97)]], { padding: [20, 20], maxZoom: 15 });
   }
 }
 
