@@ -143,3 +143,48 @@ export function notes(st, tags) {
 }
 
 export const fmt = { km, pc, dg };
+
+// Largura média (m) de uma pista desenhada como área: área do polígono / comprimento da linha central
+export function areaWidth(geom, lengthM) {
+  if (!geom || geom.length < 4 || !lengthM) return null;
+  const lat0 = geom[0][0] * Math.PI / 180, R = 6371000;
+  const xy = geom.map(([la, lo]) => [lo * Math.PI / 180 * R * Math.cos(lat0), la * Math.PI / 180 * R]);
+  let a = 0;
+  for (let i = 0; i < xy.length - 1; i++) a += xy[i][0] * xy[i + 1][1] - xy[i + 1][0] * xy[i][1];
+  return Math.abs(a / 2) / lengthM;
+}
+
+// Nota de 0 a 100 para snowboard tranquilo (carving leve, switch, sem pegar muita velocidade).
+// Critérios: inclinação moderada (ideal 8–18% de média), sem rampas fortes, sem subidas,
+// poucos trechos planos, descida constante (pouca variação entre trechos) e pista larga.
+export function snowScore(st, widthM, groomed = true) {
+  const reasons = [];
+  if (st.L < 300) return { score: null, reasons: ['Trecho curto demais para avaliar (menos de 300 m).'] };
+  let s = 100;
+  if (groomed === false) { s -= 40; reasons.push({ t: 'Não é preparada (off-piste/freeride): neve irregular, não serve para descer tranquilo.', ok: false }); }
+  const m100 = st.max100.pct;
+  if (m100 > 30) { s -= 45; reasons.push({ t: `Rampa forte: ${Math.round(m100)}% em 100 m.`, ok: false }); }
+  else if (m100 > 25) { s -= 25; reasons.push({ t: `Tem trecho de ${Math.round(m100)}% em 100 m.`, ok: false }); }
+  else if (m100 > 20) { s -= 10; reasons.push({ t: `Trecho mais forte: ${Math.round(m100)}% em 100 m (ainda tranquilo).`, ok: true }); }
+  else reasons.push({ t: `Nenhum trecho passa de ${Math.round(m100)}% em 100 m.`, ok: true });
+  if (st.avg < 8) { s -= (8 - st.avg) * 4; reasons.push({ t: `Média baixa (${Math.round(st.avg)}%): pode faltar velocidade.`, ok: false }); }
+  else if (st.avg > 18) { s -= (st.avg - 18) * 3; reasons.push({ t: `Média de ${Math.round(st.avg)}%: um pouco forte para ir devagar.`, ok: false }); }
+  else reasons.push({ t: `Média de ${Math.round(st.avg)}%, dentro da faixa ideal (8–18%).`, ok: true });
+  if (st.uphills.length) { s -= 15 * st.uphills.length; reasons.push({ t: `${st.uphills.length === 1 ? 'Tem uma subida' : `Tem ${st.uphills.length} subidas`}: vai precisar soltar o pé ou remar.`, ok: false }); }
+  else reasons.push({ t: 'Sem subidas.', ok: true });
+  const flatShare = st.dist[0] / (st.L || 1);
+  if (st.flats.length) { s -= 8 * st.flats.length + flatShare * 60; reasons.push({ t: `${st.flats.length === 1 ? 'Um trecho plano' : `${st.flats.length} trechos planos`} (${Math.round(flatShare * 100)}% do comprimento abaixo de 5%).`, ok: false }); }
+  else if (flatShare > 0.05) { s -= flatShare * 60; reasons.push({ t: `${Math.round(flatShare * 100)}% do comprimento abaixo de 5%.`, ok: false }); }
+  else reasons.push({ t: 'Sem trechos planos longos.', ok: true });
+  const g = st.segs.map((x) => x.g), mean = g.reduce((a, b) => a + b, 0) / (g.length || 1);
+  const sd = Math.sqrt(g.reduce((a, b) => a + (b - mean) ** 2, 0) / (g.length || 1));
+  if (sd > 7) { s -= (sd - 7) * 2.5; reasons.push({ t: `Inclinação varia bastante ao longo da descida (±${Math.round(sd)} pontos).`, ok: false }); }
+  else reasons.push({ t: `Descida constante (varia só ±${Math.round(sd)} pontos).`, ok: true });
+  if (widthM != null) {
+    if (widthM < 20) { s -= 10; reasons.push({ t: `Pista estreita (~${Math.round(widthM)} m).`, ok: false }); }
+    else if (widthM >= 40) { s += 8; reasons.push({ t: `Pista larga (~${Math.round(widthM)} m).`, ok: true }); }
+    else reasons.push({ t: `Largura média (~${Math.round(widthM)} m).`, ok: true });
+  } else reasons.push({ t: 'Largura não informada no mapa.', ok: null });
+  return { score: Math.max(0, Math.min(100, Math.round(s))), sd, reasons };
+}
+export const SNOW_GOOD = 70;

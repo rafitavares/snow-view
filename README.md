@@ -17,6 +17,16 @@ Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Y
   - perfil de descida colorido: passando o dedo no gráfico, o ponto correspondente aparece no mapa;
   - quanto da pista fica em cada faixa de inclinação;
   - avisos: trechos acima do limite da cor, rampas, planos, subidas e dicas para snowboard.
+- **Filtros:** por cor (azul, vermelha, preta, amarela) e por inclinação máxima, que considera o trecho mais forte de 100 m da pista, não a cor. Assim uma azul com rampa forte também sai do mapa.
+- **Melhores para snowboard:** cada pista recebe uma nota de 0 a 100 para descer tranquilo, com carving leve, switch e sem pegar muita velocidade. A nota vale:
+  - média de inclinação entre 8 e 18%;
+  - nenhum trecho forte (acima de 20–25% em 100 m);
+  - sem subidas e com poucos trechos planos;
+  - descida constante, com pouca variação entre trechos de 50 m;
+  - pista preparada;
+  - pista larga, quando o mapa informa a largura.
+
+  O filtro mostra só as pistas com nota 70 ou mais, e há um Top 10 por estação. O painel de cada pista mostra a nota e os motivos.
 - **Favoritas:** a pista marcada ganha borda dourada no mapa. Há uma lista das favoritas e um filtro "só favoritas". Tudo fica salvo no aparelho.
 - **Mapa oficial:** o botão "Mapa oficial" abre o mapa de pistas publicado pela própria estação (campo `official` em `resorts.json`).
 - **Teleféricos** desenhados no mapa, com o tipo de cada um. Os de arrasto aparecem tracejados.

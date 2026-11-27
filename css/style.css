@@ -117,6 +117,8 @@ details.explain td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-
 .leaflet-control-attribution{font-size:10px}
 
 @media (max-width:720px){
+  .brand select{max-width:34vw;font-size:14px}
+  .search{min-width:110px}
   .brand{padding:0 10px}
   .brand b{display:none}
   .panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:62vh;border-radius:16px 16px 0 0;padding:22px 14px calc(20px + env(safe-area-inset-bottom))}
@@ -132,3 +134,29 @@ details.explain td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-
 .official ul{list-style:none;margin:0;padding:0;max-width:280px}
 .official li a{display:flex;align-items:center;gap:8px;min-height:40px;color:var(--accent);font-weight:600;text-decoration:none;border-top:1px solid var(--line);padding:6px 0}
 .official li a::after{content:"↗";margin-left:auto;color:var(--mute)}
+
+.filters[open]{max-width:min(330px,calc(100vw - 20px));max-height:calc(100vh - 140px);overflow:auto}
+.fsec{border-top:1px solid var(--line);padding:8px 0}
+.fsec b{font-weight:600}
+.fchips{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
+.fchips label{display:flex;align-items:center;gap:6px;min-height:36px}
+.fchips i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.filters input[type=range]{width:100%;height:32px;accent-color:var(--ink)}
+.filters output{float:right;font-weight:700;font-family:var(--cond)}
+.snowtoggle{display:flex;align-items:center;gap:8px;min-height:40px}
+.fbadge{margin-left:6px;background:var(--gold);color:#3b2f00;border-radius:999px;font-size:12px;padding:1px 7px;font-weight:700}
+#snowTop{margin:6px 0 0;padding-left:20px}
+#snowTop li{margin:2px 0}
+#snowTop button{background:none;border:0;padding:6px 0;text-align:left;width:100%;min-height:36px;display:flex;gap:8px;align-items:center}
+#snowTop .sc{margin-left:auto;font:700 14px var(--cond)}
+.snowbox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 14px}
+.snowbox .head{display:flex;align-items:baseline;gap:10px}
+.snowbox .head b{font:700 26px/1 var(--cond)}
+.snowbox ul{list-style:none;margin:8px 0 0;padding:0;font-size:13px}
+.snowbox li{padding:2px 0 2px 20px;position:relative}
+.snowbox li::before{position:absolute;left:0;font-weight:700}
+.snowbox li.y::before{content:"✓";color:#2e7d32}
+.snowbox li.n::before{content:"✗";color:#b3261e}
+.snowbox li.u::before{content:"–";color:var(--mute)}
+.meter{height:8px;border-radius:4px;background:var(--bg);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%}

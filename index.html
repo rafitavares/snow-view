@@ -27,6 +27,27 @@
     <button data-color="difficulty" class="on">Dificuldade</button>
     <button data-color="slope">Inclinação</button>
   </div>
+  <details class="layers filters"><summary>Filtros<span id="fbadge" class="fbadge" hidden></span></summary>
+    <div class="fsec"><b>Cor da pista</b>
+      <div class="fchips">
+        <label><input type="checkbox" data-diff="blue" checked><i style="background:#1f6fd1"></i>Azul</label>
+        <label><input type="checkbox" data-diff="red" checked><i style="background:#d7262e"></i>Vermelha</label>
+        <label><input type="checkbox" data-diff="black" checked><i style="background:#151515"></i>Preta</label>
+        <label><input type="checkbox" data-diff="yellow" checked><i style="background:#f0c419"></i>Amarela</label>
+      </div>
+    </div>
+    <div class="fsec"><b>Inclinação máxima</b> <output id="slopeOut">sem limite</output>
+      <input type="range" id="slope" min="10" max="50" step="1" value="50" aria-label="Inclinação máxima em trechos de 100 m">
+      <p class="small muted">Mede o trecho mais forte de 100 m de cada pista, não a cor. Assim uma azul com rampa forte também sai.</p>
+    </div>
+    <div class="fsec">
+      <label class="snowtoggle"><input type="checkbox" id="snowOnly"> <b>Só as melhores para snowboard</b></label>
+      <p class="small muted">Nota 70+ de 100: inclinação moderada, sem subidas, poucos planos, descida constante, preparada e, quando o mapa informa, larga.</p>
+    </div>
+    <p id="fsummary" class="small"></p>
+    <button id="fclear" class="link">Limpar filtros</button>
+    <div class="fsec"><b>Top 10 para snowboard nesta estação</b><ol id="snowTop"></ol></div>
+  </details>
   <details class="layers official"><summary>Mapa oficial</summary>
     <p class="small muted" style="margin:4px 0 6px;max-width:260px">Mapa da própria estação, para consulta. Abre no site dela.</p>
     <ul id="officialList"></ul>

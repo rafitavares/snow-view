@@ -2,7 +2,7 @@
 import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js';
 import {
   SLOPE_CLASSES, slopeColor, deg, difficultyOf, groomingOf, pisteNumber, pisteName,
-  stats, notes, fmt, LIFT_TYPES, isDrag,
+  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD,
 } from './analysis.js';
 
 const $ = (s) => document.querySelector(s);
@@ -25,6 +25,7 @@ const state = {
   resort: null, pistes: [], groups: new Map(), lifts: [],
   color: store.get('snowview:color', 'difficulty'),
   favs: new Set(), sel: null, onlyFav: false,
+  filt: store.get('snowview:filters', { diffs: ['blue', 'red', 'black', 'yellow'], maxSlope: 50, snowOnly: false }),
 };
 
 const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true, zoomSnap: 0.5 });
@@ -72,6 +73,15 @@ function prepare(data) {
     state.groups.get(p.key).ways.push(p);
   }
   for (const g of state.groups.values()) {
+    const widths = g.ways.filter((w) => w.area).map((w) => areaWidth(w.geom, w.st.L)).filter((x) => x && x < 200);
+    g.width = widths.length ? Math.max(...widths) : null;
+    for (const w of g.ways) {
+      const tw = parseFloat(w.tags.width);
+      w.width = w.area ? areaWidth(w.geom, w.st.L) : (tw > 0 ? tw : g.width);
+      w.snow = w.tags.highway
+        ? { score: null, reasons: ['É uma rua ou caminho usado para descer de esqui, não uma pista.'] }
+        : snowScore(w.st, w.width, !(w.groom.groomed === false || w.diff.key === 'yellow'));
+    }
     g.ways.sort((a, b) => String(a.num?.sub || '').localeCompare(String(b.num?.sub || ''), 'pt', { numeric: true }) || b.st.L - a.st.L);
     const lines = g.ways.filter((w) => !w.area);
     g.main = (lines.length ? lines : g.ways).reduce((a, b) => (b.st.L > a.st.L ? b : a));
@@ -90,7 +100,15 @@ const profLatLngs = (p, d0 = 0, d1 = Infinity) => {
   for (const q of p.prof) if (q[0] >= d0 - 0.01 && q[0] <= d1 + 0.01) out.push([q[2], q[3]]);
   return out;
 };
-const visible = (p) => !state.onlyFav || state.favs.has(p.key);
+const filtersActive = () => state.filt.diffs.length < 4 || state.filt.maxSlope < 50 || state.filt.snowOnly;
+const visible = (p) => {
+  if (state.onlyFav && !state.favs.has(p.key)) return false;
+  const f = state.filt;
+  if (['blue', 'red', 'black', 'yellow'].includes(p.diff.key) && !f.diffs.includes(p.diff.key)) return false;
+  if (f.maxSlope < 50 && p.st.max100.pct > f.maxSlope) return false;
+  if (f.snowOnly && !(p.snow.score >= SNOW_GOOD)) return false;
+  return true;
+};
 
 function drawSlope(p, layer, weight, opts = {}) {
   for (const s of p.st.segs) {
@@ -129,8 +147,9 @@ function draw() {
   // rótulos com o número da pista
   if (z >= 13) {
     for (const g of state.groups.values()) {
-      if (!g.num || (state.onlyFav && !state.favs.has(g.key))) continue;
-      const pr = g.main.prof, mid = pr[Math.floor(pr.length / 2)];
+      if (!g.num || !g.ways.some(visible)) continue;
+      const anchor = visible(g.main) ? g.main : g.ways.filter(visible).reduce((a, b) => (b.st.L > a.st.L ? b : a));
+      const pr = anchor.prof, mid = pr[Math.floor(pr.length / 2)];
       const cls = `pnum ${g.diff.key === 'yellow' ? 'yellow' : ''} ${state.favs.has(g.key) ? 'fav' : ''}`;
       const w = 10 + String(g.num).length * 8;
       L.marker([mid[2], mid[3]], {
@@ -141,6 +160,7 @@ function draw() {
   }
   drawSelection();
   legend();
+  filterSummary();
 }
 
 function drawLifts() {
@@ -225,6 +245,7 @@ function renderPanel(g, p) {
       <div class="stat"><b>${fmt.pc(st.max100.pct)}</b><small>máx. 100 m · ${fmt.dg(st.max100.pct)}</small></div>
       <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>máx. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
     </div>
+    ${snowBox(p)}
     <h3>Perfil de descida</h3>
     <div class="chart"><svg id="chart" role="img" aria-label="Perfil de altitude colorido por inclinação"></svg></div>
     <div class="readout" id="readout">Passe o dedo no gráfico para ver cada trecho no mapa.</div>
@@ -285,6 +306,47 @@ function drawChart(p) {
   new ResizeObserver(paint).observe(svg);
 }
 
+function snowBox(p) {
+  const sn = p.snow;
+  if (sn.score == null) return `<div class="snowbox"><div class="head"><b>–</b><span>Snowboard</span></div><p class="small muted">${esc(sn.reasons[0])}</p></div>`;
+  const label = sn.score >= 85 ? 'ótima para descer tranquilo' : sn.score >= SNOW_GOOD ? 'boa para descer tranquilo' : sn.score >= 50 ? 'dá, mas com atenção' : 'pouco indicada para ir devagar';
+  const col = sn.score >= SNOW_GOOD ? '#2e7d32' : sn.score >= 50 ? '#e0a100' : '#b3261e';
+  return `<div class="snowbox"><div class="head"><b style="color:${col}">${sn.score}</b><span>/100 · <b style="font:600 15px var(--font)">Snowboard</b>: ${label}</span></div>
+    <div class="meter"><i style="width:${sn.score}%;background:${col}"></i></div>
+    <ul>${sn.reasons.map((r) => `<li class="${r.ok === true ? 'y' : r.ok === false ? 'n' : 'u'}">${esc(r.t)}</li>`).join('')}</ul></div>`;
+}
+
+// ---------- filtros ----------
+function filterSummary() {
+  const vis = state.pistes.filter(visible);
+  const groups = new Set(vis.map((p) => p.key));
+  $('#fsummary').textContent = filtersActive() ? `Mostrando ${groups.size} pistas (${vis.length} trechos) de ${state.groups.size}.` : `${state.groups.size} pistas no mapa.`;
+  const b = $('#fbadge'); b.hidden = !filtersActive(); b.textContent = 'ativo';
+}
+function renderSnowTop() {
+  const best = new Map();
+  for (const p of state.pistes) if (p.snow.score != null && (!best.has(p.key) || best.get(p.key).snow.score < p.snow.score)) best.set(p.key, p);
+  // prefere descidas de pelo menos 600 m; completa com as mais curtas se faltar
+  const all = [...best.values()].sort((a, b) => b.snow.score - a.snow.score || b.st.L - a.st.L);
+  const top = all.filter((p) => p.st.L >= 600).concat(all.filter((p) => p.st.L < 600)).slice(0, 10);
+  $('#snowTop').innerHTML = top.map((p) => { const g = state.groups.get(p.key);
+    return `<li><button data-k="${esc(p.key)}" data-id="${p.id}"><span class="badge ${p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${p.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(p.st.L)} · máx. ${fmt.pc(p.st.max100.pct)}</small></span><span class="sc">${p.snow.score}</span></button></li>`; }).join('')
+    || '<li class="muted">Nenhuma pista longa o bastante.</li>';
+  for (const b of document.querySelectorAll('#snowTop button')) b.onclick = () => select(b.dataset.k, +b.dataset.id, { fly: true });
+}
+function syncFilterUI() {
+  const f = state.filt;
+  for (const c of document.querySelectorAll('[data-diff]')) c.checked = f.diffs.includes(c.dataset.diff);
+  $('#slope').value = f.maxSlope; $('#slopeOut').textContent = f.maxSlope >= 50 ? 'sem limite' : `até ${f.maxSlope}% (${fmt.dg(f.maxSlope)})`;
+  $('#snowOnly').checked = f.snowOnly;
+}
+function setFilt(ch) { Object.assign(state.filt, ch); store.set('snowview:filters', state.filt); syncFilterUI(); draw(); }
+for (const c of document.querySelectorAll('[data-diff]')) c.onchange = () => setFilt({ diffs: [...document.querySelectorAll('[data-diff]')].filter((x) => x.checked).map((x) => x.dataset.diff) });
+$('#slope').oninput = (e) => setFilt({ maxSlope: +e.target.value });
+$('#snowOnly').onchange = (e) => setFilt({ snowOnly: e.target.checked });
+$('#fclear').onclick = () => setFilt({ diffs: ['blue', 'red', 'black', 'yellow'], maxSlope: 50, snowOnly: false });
+syncFilterUI();
+
 // ---------- favoritos ----------
 const favKey = () => `snowview:fav:${state.resort.id}`;
 function toggleFav(key) {
@@ -337,7 +399,7 @@ async function start(force = false) {
     $('#retry').hidden = false; $('#retry').onclick = () => { $('#retry').hidden = true; start(true); };
     console.error(e); return;
   }
-  drawLifts(); draw(); renderFavs();
+  drawLifts(); draw(); renderFavs(); renderSnowTop();
   const h = location.hash.slice(1);
   if (h && state.groups.has(h)) select(h, null, { fly: true });
   else { // enquadra todas as pistas da estação
