@@ -324,6 +324,7 @@ async function start(force = false) {
   state.favs = new Set(store.get(favKey(), []));
   try {
     prepare(await getData(state.resort, force));
+    $('#loading').hidden = true;
   } catch (e) {
     $('#lmsg').textContent = 'Não consegui baixar os dados agora (sem internet?). Tente de novo em instantes.';
     console.error(e); return;
