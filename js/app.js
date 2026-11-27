@@ -27,7 +27,7 @@ const state = {
   favs: new Set(), sel: null, onlyFav: false,
 };
 
-const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true });
+const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true, zoomSnap: 0.5 });
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 const renderer = L.canvas({ tolerance: 10 });
 const layers = {
