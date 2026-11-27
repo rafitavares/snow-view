@@ -18,6 +18,7 @@ Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal** e **Hoch-
   - quanto da pista fica em cada faixa de inclinação;
   - avisos: trechos acima do limite da cor, rampas, planos, subidas e dicas para snowboard.
 - **Favoritas:** a pista marcada ganha borda dourada no mapa. Há uma lista das favoritas e um filtro "só favoritas". Tudo fica salvo no aparelho.
+- **Mapa oficial:** o botão "Mapa oficial" abre o mapa de pistas publicado pela própria estação (campo `official` em `resorts.json`).
 - **Teleféricos** desenhados no mapa, com o tipo de cada um. Os de arrasto aparecem tracejados.
 - **Uso no celular:** pode ser instalado como app ("Adicionar à tela de início") e guarda os pedaços de mapa que você já viu, para usar com sinal fraco.
 

@@ -13,7 +13,17 @@
       46.838,
       9.225
     ],
-    "zoom": 13
+    "zoom": 13,
+    "official": [
+      {
+        "label": "Pistenplan oficial LAAX (PDF, temporada 2023/24)",
+        "url": "https://laax.com/wp-content/uploads/2024/04/Pistenplan_2023-24_DE-EN_520x300_WEB.pdf"
+      },
+      {
+        "label": "Site oficial LAAX",
+        "url": "https://www.laax.com/en"
+      }
+    ]
   },
   {
     "id": "flumserberg",
@@ -29,7 +39,17 @@
       47.083,
       9.278
     ],
-    "zoom": 13
+    "zoom": 13,
+    "official": [
+      {
+        "label": "Pistenplan oficial Flumserberg (PDF, temporada 2025/26)",
+        "url": "https://www.flumserberg.ch/download_3817?locale=en"
+      },
+      {
+        "label": "Site oficial Flumserberg",
+        "url": "https://www.flumserberg.ch"
+      }
+    ]
   },
   {
     "id": "brunni",
@@ -45,7 +65,17 @@
       47.038,
       8.705
     ],
-    "zoom": 14
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Prospecto 2025 com Pistenplan (PDF)",
+        "url": "https://www.brunnialpthal.ch/download/2025%20Prospekt%20Brunni-Alpthal.pdf"
+      },
+      {
+        "label": "Site oficial Brunni-Alpthal",
+        "url": "https://www.brunnialpthal.ch"
+      }
+    ]
   },
   {
     "id": "hochybrig",
@@ -71,6 +101,16 @@
         47.035,
         8.822
       ]
+    ],
+    "official": [
+      {
+        "label": "Prospecto de inverno região Ybrig 2025/26 (PDF)",
+        "url": "https://www.ybrig.ch/wp-content/uploads/Region_Ybrig_Winterprospekt_2025-2026.pdf"
+      },
+      {
+        "label": "Site oficial Hoch-Ybrig (Pistenplan)",
+        "url": "https://www.hoch-ybrig.ch"
+      }
     ]
   }
 ]

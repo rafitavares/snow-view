@@ -322,6 +322,8 @@ async function start(force = false) {
   const sel = $('#resortSel');
   sel.innerHTML = resorts.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
   sel.value = state.resort.id;
+  $('#officialList').innerHTML = (state.resort.official || []).map((o) => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.label)}</a></li>`).join('')
+    || '<li class="small muted">Sem link cadastrado para esta estação.</li>';
   sel.onchange = () => { store.set('snowview:resort', sel.value); location.href = location.pathname + '?r=' + encodeURIComponent(sel.value); };
   document.title = `Snow View · ${state.resort.name}`;
   if (!map._loaded) map.setView(state.resort.center, state.resort.zoom);
@@ -361,6 +363,7 @@ $('#steepLayer').onchange = (e) => (e.target.checked ? STEEP.addTo(map) : map.re
 $('#liftLayer').onchange = drawLifts;
 $('#onlyFav').onchange = (e) => { state.onlyFav = e.target.checked; draw(); };
 $('#rebuild').onclick = () => start(true);
+for (const d of document.querySelectorAll('.tools details')) d.addEventListener('toggle', () => { if (d.open) for (const o of document.querySelectorAll('.tools details')) if (o !== d) o.open = false; });
 $('#q').oninput = (e) => search(e.target.value);
 $('#favBtn').onclick = () => { $('#favs').hidden = !$('#favs').hidden; };
 $('#favClose').onclick = () => { $('#favs').hidden = true; };
