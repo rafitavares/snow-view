@@ -112,5 +112,57 @@
         "url": "https://www.hoch-ybrig.ch"
       }
     ]
+  },
+  {
+    "id": "parsenn",
+    "name": "Davos Klosters – Parsenn",
+    "country": "CH",
+    "bbox": [
+      9.74,
+      46.8,
+      9.9,
+      46.93
+    ],
+    "center": [
+      46.845,
+      9.82
+    ],
+    "zoom": 13,
+    "official": [
+      {
+        "label": "Pistenplan oficial Davos Klosters (PDF)",
+        "url": "https://www.davosklostersmountains.ch/archiv/dkm/dokumente/karten/Pistenplan-DKM.pdf"
+      },
+      {
+        "label": "Site oficial Davos Klosters Mountains",
+        "url": "https://www.davosklostersmountains.ch"
+      }
+    ]
+  },
+  {
+    "id": "jakobshorn",
+    "name": "Davos – Jakobshorn",
+    "country": "CH",
+    "bbox": [
+      9.8,
+      46.755,
+      9.88,
+      46.8
+    ],
+    "center": [
+      46.78,
+      9.845
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Pistenplan oficial Davos Klosters (PDF)",
+        "url": "https://www.davosklostersmountains.ch/archiv/dkm/dokumente/karten/Pistenplan-DKM.pdf"
+      },
+      {
+        "label": "Site oficial Davos Klosters Mountains",
+        "url": "https://www.davosklostersmountains.ch"
+      }
+    ]
   }
 ]

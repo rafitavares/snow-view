@@ -4,7 +4,7 @@ Mapa interativo de pistas de esqui com o perfil de inclinação de cada pista, d
 
 **Abrir o app:** https://rafitavares.github.io/snow-view/
 
-Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal** e **Hoch-Ybrig**. Escolha a estação no menu ao lado do nome Snow View.
+Estações: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybrig**, **Davos Klosters – Parsenn** e **Davos – Jakobshorn**. Escolha a estação no menu ao lado do nome Snow View.
 
 ## O que faz
 
