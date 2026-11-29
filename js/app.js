@@ -72,12 +72,13 @@ async function getData(resort, force) {
 
 function prepare(data) {
   state.dem = data.dem || 'swisstopo';
-  state.pistes = data.pistes.map((p) => {
+  const minGain = data.dem && data.dem !== 'swisstopo' ? 2 : 1;
+  const raw = data.pistes.map((p) => {
     const num = pisteNumber(p.tags);
-    const st = stats(p.prof, { minGain: data.dem && data.dem !== 'swisstopo' ? 2 : 1 });
-    return { ...p, num, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags), st,
+    return { ...p, ids: [p.id], num, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags),
       key: num ? 'n' + num.main : 'w' + p.id };
   });
+  state.pistes = mergeFragments(raw).map((p) => ({ ...p, st: stats(p.prof, { minGain }) }));
   // trechos com o mesmo número só formam a mesma pista se estiverem ligados no mapa
   // (estações vizinhas, como Arosa e Lenzerheide, repetem números)
   const byNum = new Map();
@@ -127,6 +128,72 @@ function prepare(data) {
     g.name = byLen.find((w) => w.name)?.name || (g.num ? `Piste ${g.num}` : 'Unnumbered piste');
   }
   state.lifts = data.lifts;
+}
+
+// O OpenStreetMap costuma dividir uma mesma pista em vários pedaços seguidos.
+// Junta os pedaços do mesmo trecho (mesmo número, ou mesmo nome e cor quando não há número)
+// quando o fim de um coincide com o início do outro.
+const dist2 = (a, b) => { const dy = (a[2] - b[2]) * 111320, dx = (a[3] - b[3]) * 111320 * Math.cos(a[2] * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); };
+function mergeKey(p) {
+  if (p.area || p.tags.highway) return null;
+  if (p.num) return 'n' + String(p.num.sub).toLowerCase() + '|' + p.diff.key;
+  if (p.name) return 'm' + p.name.toLowerCase() + '|' + p.diff.key;
+  return null;
+}
+function mergeFragments(list) {
+  const buckets = new Map(), out = [];
+  for (const p of list) { const k = mergeKey(p); if (!k) { out.push(p); continue; } if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(p); }
+  for (const arr of buckets.values()) {
+    let pieces = arr.slice(), merged = true;
+    while (merged && pieces.length > 1) {
+      merged = false;
+      outer: for (let i = 0; i < pieces.length; i++) for (let j = 0; j < pieces.length; j++) {
+        if (i === j) continue;
+        const a = pieces[i], b = pieces[j], gap = dist2(a.prof.at(-1), b.prof[0]);
+        if (gap > 40 || a.prof.at(-1)[1] < b.prof[0][1] - 15) continue;
+        const off = a.prof.at(-1)[0] + gap;
+        const bp = b.prof.map((q) => [q[0] + off, q[1], q[2], q[3]]);
+        if (gap < 3) bp.shift();
+        const prof = a.prof.concat(bp);
+        const c = { ...a, ids: a.ids.concat(b.ids), prof, geom: prof.map((q) => [q[2], q[3]]),
+          tags: { ...b.tags, ...a.tags }, name: a.name || b.name };
+        pieces = pieces.filter((_, k) => k !== i && k !== j).concat(c);
+        merged = true; break outer;
+      }
+    }
+    out.push(...pieces);
+  }
+  return out;
+}
+
+// rótulo do trecho: 11a, 11b... (ou o número da pista)
+const secLabel = (p) => p.num?.sub || p.num?.main || '';
+const pieceTitle = (p) => {
+  const g = state.groups.get(p.key);
+  const lab = secLabel(p);
+  return (lab ? lab + ' ' : '') + (p.name || g?.name || (lab ? '' : 'Unnumbered piste'));
+};
+
+// Ligações de um trecho: de onde ele parte e onde ele termina (outras pistas e lifts)
+function connections(p) {
+  const top = p.prof[0], bot = p.prof.at(-1), R = 45;
+  const near = (pt, q) => { for (let i = 0; i < q.prof.length; i += 2) if (dist2(pt, q.prof[i]) < R) return q.prof[i]; return dist2(pt, q.prof.at(-1)) < R ? q.prof.at(-1) : null; };
+  const from = [], to = [];
+  for (const q of state.pistes) {
+    if (q === p || q.tags.highway) continue;
+    const a = near(top, q); if (a) from.push({ p: q, z: a[1] });
+    const b = near(bot, q); if (b) to.push({ p: q, z: b[1] });
+  }
+  // dentro de "from": pistas que passam pelo início deste trecho (ou terminam nele)
+  const lifts = { up: [], down: [] };
+  for (const l of state.lifts) {
+    if (['goods', 'station', 'pylon'].includes(l.tags.aerialway) || !l.geom?.length) continue;
+    const ends = [l.geom[0], l.geom.at(-1)].map((g) => [0, 0, g[0], g[1]]);
+    if (ends.some((e) => dist2(top, e) < 120)) lifts.up.push(l);
+    if (ends.some((e) => dist2(bot, e) < 120)) lifts.down.push(l);
+  }
+  const uniq = (arr) => { const seen = new Set(); return arr.filter((x) => { if (x.p.st.L < 20) return false; const k = secLabel(x.p) + '|' + (x.p.name || state.groups.get(x.p.key)?.name || ''); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6); };
+  return { from: uniq(from), to: uniq(to), lifts };
 }
 
 // ---------- desenho ----------
@@ -210,6 +277,18 @@ function draw() {
       }).on('click', () => select(g.key)).addTo(layers.labels);
     }
   }
+  if (z >= 15) {
+    for (const p of state.pistes) {
+      if (!p.num || p.num.sub === p.num.main || p.st.L < 120 || !visible(p)) continue;
+      const g = state.groups.get(p.key); if (g?.main === p) continue;
+      const mid = p.prof[Math.floor(p.prof.length / 2)];
+      const lab = secLabel(p), w = 8 + lab.length * 7;
+      L.marker([mid[2], mid[3]], {
+        icon: L.divIcon({ className: '', html: `<div class="pnum sub ${p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${p.diff.color};width:${w}px">${esc(lab)}</div>`, iconSize: [w, 15], iconAnchor: [w / 2, 7] }),
+        keyboard: false,
+      }).on('click', () => select(p.key, p.id)).addTo(layers.labels);
+    }
+  }
   if (z >= 14) {
     for (const g of state.groups.values()) {
       if (g.num || g.main.st.L < 250 || g.main.tags.highway || !g.ways.some(visible)) continue;
@@ -248,19 +327,33 @@ function drawSelection() {
   for (const w of g.ways) {
     if (w.area) L.polygon(w.geom, { renderer, color: '#14202c', weight: 2, fill: true, fillColor: w.diff.color, fillOpacity: 0.28, interactive: false }).addTo(layers.sel);
   }
-  for (const w of g.ways) {
-    if (w.id === state.sel.id || (w.area && g.ways.some((o) => !o.area))) continue;
-    const ll = profLatLngs(w);
-    L.polyline(ll, { renderer, color: '#14202c', weight: 9, opacity: 0.8, interactive: false }).addTo(layers.sel);
-    L.polyline(ll, { renderer, color: w.diff.color, weight: 5, interactive: false }).addTo(layers.sel);
-  }
+  // os outros trechos da mesma pista: mais finos e tracejados, cada um com o seu rótulo
   const p = g.ways.find((w) => w.id === state.sel.id) || g.main;
+  for (const w of g.ways) {
+    if (w === p || (w.area && g.ways.some((o) => !o.area))) continue;
+    const ll = profLatLngs(w);
+    L.polyline(ll, { renderer, color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(layers.sel);
+    L.polyline(ll, { renderer, color: w.diff.color, weight: 3.5, dashArray: '7 5', interactive: false }).addTo(layers.sel);
+  }
+  for (const w of g.ways) {
+    if (w === p || w.area || w.st.L < 80) continue;
+    const mid = w.prof[Math.floor(w.prof.length / 2)], lab = secLabel(w) || '•', wd = 10 + lab.length * 7;
+    L.marker([mid[2], mid[3]], {
+      icon: L.divIcon({ className: '', html: `<div class="pnum sec" style="background:${w.diff.color};width:${wd}px">${esc(lab)}</div>`, iconSize: [wd, 16], iconAnchor: [wd / 2, 8] }),
+      keyboard: false, zIndexOffset: 500,
+    }).on('click', () => select(g.key, w.id)).addTo(layers.sel);
+  }
   L.polyline(profLatLngs(p), { renderer, color: '#14202c', weight: 11, opacity: 0.85, interactive: false }).addTo(layers.sel);
   drawSlope(p, layers.sel, 6.5);
   drawRises(p, layers.sel, 7);
   const a = p.prof[0], b = p.prof.at(-1);
   L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Top').addTo(layers.sel);
   L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Bottom').addTo(layers.sel);
+  const mid = p.prof[Math.floor(p.prof.length / 2)], lab = secLabel(p) || '•', wd = 14 + lab.length * 8;
+  L.marker([mid[2], mid[3]], {
+    icon: L.divIcon({ className: '', html: `<div class="pnum sec on" style="background:${p.diff.color};width:${wd}px">${esc(lab)}</div>`, iconSize: [wd, 20], iconAnchor: [wd / 2, 10] }),
+    keyboard: false, interactive: false, zIndexOffset: 600,
+  }).addTo(layers.sel);
 }
 
 function legend() {
@@ -275,7 +368,7 @@ function legend() {
 // ---------- painel ----------
 function select(key, id, opts = {}) {
   const g = state.groups.get(key); if (!g) return;
-  const p = g.ways.find((w) => w.id === id) || g.main;
+  const p = g.ways.find((w) => w.ids.includes(id)) || g.main;
   state.sel = { key, id: p.id };
   if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
   drawSelection();
@@ -288,15 +381,36 @@ function select(key, id, opts = {}) {
 function renderPanel(g, p) {
   const st = p.st, d = p.diff, fav = state.favs.has(g.key);
   const n = notes(st, p.tags);
-  const sub = p.num?.sub && p.num.sub !== g.num ? ` · section ${esc(p.num.sub)}` : '';
+  const lab = secLabel(p);
+  const sub = lab && lab !== g.num ? ` · section <b>${esc(lab)}</b>` : g.ways.length > 1 ? ` · section <b>${esc(lab || '•')}</b>` : '';
   const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
-  const chipWays = g.ways.filter((w) => w.st.L >= 150 || w.id === p.id);
-  const chips = chipWays.length > 1 ? `<div class="chips">${chipWays.map((w) =>
-    `<button data-id="${w.id}" class="${w.id === p.id ? 'on' : ''}">${esc(w.num?.sub || g.num || '')}${w.area ? ' (area)' : ''} · ${fmt.km(w.st.L)}</button>`).join('')}</div>` : '';
+  const secWays = g.ways.filter((w) => (!w.area || !g.ways.some((o) => !o.area)) && (w.st.L >= 20 || w === p));
+  // o mesmo rótulo em vários pedaços separados: numera as partes (11a · part 2)
+  const cntLab = {}, partOf = new Map();
+  for (const w of secWays) { const k = secLabel(w) + '|' + (w.area ? 'a' : 'l'); cntLab[k] = (cntLab[k] || 0) + 1; partOf.set(w, cntLab[k]); }
+  const partTxt = (w) => cntLab[secLabel(w) + '|' + (w.area ? 'a' : 'l')] > 1 ? ` · part ${partOf.get(w)}` : '';
+  const secRow = (w) => {
+    const c = connections(w);
+    const same = (x) => x.p.key === g.key;
+    const f = c.from.filter(same).map((x) => secLabel(x.p) || '•'), t = c.to.filter(same).map((x) => secLabel(x.p) || '•');
+    const rel = [f.length ? `from ${[...new Set(f)].join(', ')}` : 'start', t.length ? `into ${[...new Set(t)].join(', ')}` : 'end'].join(' → ');
+    return `<li><button data-id="${w.id}" class="${w === p ? 'on' : ''}"><span class="badge ${w.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${w.diff.color}">${esc(secLabel(w) || '•')}</span>
+      <span><b>${esc(w.name || g.name)}</b>${w.area ? ' (area)' : ''}<small>${partTxt(w)}</small><br><small>${fmt.km(w.st.L)} · ${Math.round(w.st.zStart)}→${Math.round(w.st.zEnd)} m · max. ${fmt.pc(w.st.max100.pct)} · ${esc(rel)}</small></span></button></li>`;
+  };
+  const chips = secWays.length > 1 ? `<h3>Sections of piste ${esc(g.num || '')} (${secWays.length})</h3>
+    <p class="small muted">Each section is a separate stretch on the official map (e.g. 11, 11a, 11b). The numbers above are only for the section in bold. On the map it is the thick line; the others are dashed.</p>
+    <ul class="sections">${secWays.map(secRow).join('')}</ul>` : '';
+  const cn = connections(p);
+  const link = (x) => `<button class="cx" data-k="${esc(x.p.key)}" data-id="${x.p.id}"><span class="badge ${x.p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${x.p.diff.color}">${esc(secLabel(x.p) || '•')}</span>${esc(x.p.name || state.groups.get(x.p.key)?.name || '')} <small>· ${Math.round(x.z)} m</small></button>`;
+  const liftTxt = (arr) => [...new Set(arr.map((l) => l.tags.name || LIFT_TYPES[l.tags.aerialway] || 'Lift'))].map((n) => `<span class="cx lift">🚡 ${esc(n)}</span>`).join('');
+  const conn = `<div class="conn">
+      <div><h4>At the top: connects with</h4>${cn.from.map(link).join('') || ''}${liftTxt(cn.lifts.up)}${!cn.from.length && !cn.lifts.up.length ? '<span class="muted small">no other piste or lift at the top</span>' : ''}</div>
+      <div><h4>At the bottom: leads to</h4>${cn.to.map(link).join('') || ''}${liftTxt(cn.lifts.down)}${!cn.to.length && !cn.lifts.down.length ? '<span class="muted small">no other piste or lift at the bottom</span>' : ''}</div>
+    </div>`;
   const distTotal = st.dist.reduce((a, b) => a + b, 0) || 1;
   $('#panelBody').innerHTML = `
     <div class="p-head">
-      <span class="badge ${d.key === 'yellow' ? 'yellow' : ''}" style="background:${d.color}">${esc(g.num || '–')}</span>
+      <span class="badge ${d.key === 'yellow' ? 'yellow' : ''}" style="background:${d.color}">${esc(lab || g.num || '–')}</span>
       <div class="p-title"><h2>${esc(g.name)}</h2><p>${esc(state.resort.name)}${sub}</p></div>
     </div>
     <div class="tags">
@@ -308,7 +422,6 @@ function renderPanel(g, p) {
       <svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>
       ${fav ? 'Favourite — gold outline on the map' : 'Add to favourites'}
     </button>
-    ${chips}
     <div class="stats">
       <div class="stat"><b>${fmt.km(st.L)}</b><small>length</small></div>
       <div class="stat"><b>${Math.round(st.drop)} m</b><small>vertical drop</small></div>
@@ -318,6 +431,8 @@ function renderPanel(g, p) {
       <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>max. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
     </div>
     ${p.unreliable ? '<ul class="notes"><li class="warn">Profile not reliable: this piste is mapped as a large, irregular area, and the centre line used for measuring does not follow the descent. Treat these numbers with caution.</li></ul>' : ''}
+    ${conn}
+    ${chips}
     ${snowBox(p)}
     <h3>Descent profile</h3>
     <div class="chart"><svg id="chart" role="img" aria-label="Altitude profile coloured by slope"></svg></div>
@@ -341,7 +456,8 @@ function renderPanel(g, p) {
     <p class="source">Route: OpenStreetMap (${p.area ? 'centre line of the piste area' : 'piste line'}). Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D (2 m), every 10 m' : 'EU-DEM 25 m via Open Topo Data, every 20 m (less precise than in Switzerland: uphills only from 2 m)'}; slope over 50 m stretches (20 m on short pistes). On a wide piste, your own line can change this by a few percentage points.</p>`;
   const panel = $('#panel'); panel.hidden = false;
   $('#favToggle').onclick = () => toggleFav(g.key);
-  for (const b of panel.querySelectorAll('.chips button')) b.onclick = () => select(g.key, +b.dataset.id);
+  for (const b of panel.querySelectorAll('.sections button')) b.onclick = () => select(g.key, +b.dataset.id);
+  for (const b of panel.querySelectorAll('button.cx')) b.onclick = () => select(b.dataset.k, +b.dataset.id);
   drawChart(p);
 }
 
