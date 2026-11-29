@@ -51,13 +51,17 @@ export const isDrag = (t) => ['drag_lift', 't-bar', 'j-bar', 'platter', 'rope_to
 
 // Número principal da pista: "52.5" -> "52"; "52 Crap Sogn Gion - Curnius" -> "52"
 export function pisteNumber(tags) {
+  // número duvidoso ou não oficial no OpenStreetMap ("80?", "Laax 62 (Unoffiziell)"): sem número
+  const all = ['ref', 'piste:ref', 'name', 'piste:name'].map((k) => String(tags[k] || '')).join(' ');
+  if (/\?|un-?offi[cz]i|inoffiz|inofficial/i.test(all)) return null;
   for (const k of ['ref', 'piste:ref']) {
-    const m = String(tags[k] || '').match(/^(\d+)/);
-    if (m) return { main: m[1], sub: String(tags[k]) };
+    const v = String(tags[k] || '').split(/[;,/]/)[0].trim();
+    const m = v.match(/^(\d+)([a-z]|\.\d+)?$/i);
+    if (m) return { main: m[1], sub: (m[1] + (m[2] || '')).toLowerCase(), src: 'ref' };
   }
   for (const k of ['name', 'piste:name']) {
     const m = String(tags[k] || '').match(/^(?:Laax\s+)?(\d+)\b/);
-    if (m) return { main: m[1], sub: m[1] };
+    if (m) return { main: m[1], sub: m[1], src: 'name' };
   }
   return null;
 }

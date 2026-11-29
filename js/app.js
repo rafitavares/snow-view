@@ -38,6 +38,7 @@ const state = {
   filt: store.get('snowview:filters', { diffs: ['blue', 'red', 'black', 'yellow'], maxSlope: 50, snowOnly: false }),
 };
 
+window.snowState = state; // para inspeção
 const map = L.map('map', { zoomControl: false, preferCanvas: true, attributionControl: true, zoomSnap: 0.5 });
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -98,13 +99,24 @@ function prepare(data) {
     if (key.startsWith('n')) for (let i = 0; i < ways.length; i++) for (let j = i + 1; j < ways.length; j++) if (find(i) !== find(j) && near(ways[i], ways[j])) parent[find(i)] = find(j);
     const clusters = new Map();
     ways.forEach((w, i) => { const r = find(i); if (!clusters.has(r)) clusters.set(r, []); clusters.get(r).push(w); });
-    const list = [...clusters.values()].sort((a, b) => b.reduce((t, w) => t + w.st.L, 0) - a.reduce((t, w) => t + w.st.L, 0));
+    let list = [...clusters.values()];
+    // pedaços da mesma pista separados por uma falha no mapa (mesmo nome, ou a menos de 600 m): continuam juntos
+    const nm = (cl) => new Set(cl.map((w) => (w.name || '').toLowerCase()).filter(Boolean));
+    const sameName = (A, B) => { const a = nm(A), b = nm(B); for (const x of a) { if (b.has(x)) return true; const f = x.split(/[\s-]/)[0]; if (f.length >= 6 && f !== 'piste' && [...b].some((y) => y.split(/[\s-]/)[0] === f)) return true; } return false; };
+    let joined = key.startsWith('n');
+    while (joined && list.length > 1) {
+      joined = false;
+      for (let i = 0; i < list.length && !joined; i++) for (let j = i + 1; j < list.length && !joined; j++)
+        if (sameName(list[i], list[j]) || list[i].some((a) => list[j].some((b) => near(a, b, 600)))) { list[i] = list[i].concat(list[j]); list.splice(j, 1); joined = true; }
+    }
+    list = list.sort((a, b) => b.reduce((t, w) => t + w.st.L, 0) - a.reduce((t, w) => t + w.st.L, 0));
     list.forEach((cl, i) => {
       const k = i === 0 ? key : `${key}-${i + 1}`;
       for (const w of cl) w.key = k;
       state.groups.set(k, { key: k, num: cl[0].num?.main || null, ways: cl });
     });
   }
+  assignLabels(data);
   for (const g of state.groups.values()) {
     const widths = g.ways.filter((w) => w.area).map((w) => areaWidth(w.geom, w.st.L)).filter((x) => x && x < 200);
     g.width = widths.length ? Math.max(...widths) : null;
@@ -124,7 +136,7 @@ function prepare(data) {
     const cnt = {}; for (const w of g.ways) cnt[w.diff.key] = (cnt[w.diff.key] || 0) + w.st.L;
     g.diff = g.ways.find((w) => w.diff.key === Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]).diff;
     // nome: o da área da pista (costuma ser o nome completo), senão o do trecho mais longo
-    const byLen = [...g.ways].sort((a, b) => (b.area - a.area) || (b.st.L - a.st.L));
+    const byLen = [...g.ways].sort((a, b) => ((b.label === g.num) - (a.label === g.num)) || (b.area - a.area) || (b.st.L - a.st.L));
     g.name = byLen.find((w) => w.name)?.name || (g.num ? `Piste ${g.num}` : 'Unnumbered piste');
   }
   state.lifts = data.lifts;
@@ -166,8 +178,44 @@ function mergeFragments(list) {
   return out;
 }
 
-// rótulo do trecho: 11a, 11b... (ou o número da pista)
-const secLabel = (p) => p.num?.sub || p.num?.main || '';
+// Cada número (5, 5a, 11h...) aparece numa só pista por estação. Se o OpenStreetMap usa o mesmo
+// número em pistas diferentes (setores vizinhos, áreas dentro do recorte), ele fica com a pista que tem
+// o número na etiqueta "ref" e que está mais perto do centro da estação; as outras ficam sem número.
+function assignLabels() {
+  const c = state.resort.center;
+  const dC = (w) => { const m = w.prof[Math.floor(w.prof.length / 2)]; return dist2([0, 0, c[0], c[1]], m); };
+  const byLab = new Map();
+  for (const w of state.pistes) { w.label = null; w.dropped = null; if (w.num) { const k = w.num.sub; if (!byLab.has(k)) byLab.set(k, new Map()); const m = byLab.get(k); if (!m.has(w.key)) m.set(w.key, []); m.get(w.key).push(w); } }
+  for (const [lab, groups] of byLab) {
+    const cand = [...groups.entries()].map(([key, ws]) => ({ key, ws, ref: ws.some((w) => w.num.src === 'ref'), d: Math.min(...ws.map(dC)) }));
+    cand.sort((a, b) => (b.ref - a.ref) || (a.d - b.d));
+    cand.forEach((cd, i) => { for (const w of cd.ws) { if (i === 0) w.label = lab; else w.dropped = lab; } });
+  }
+  for (const g of state.groups.values()) {
+    const main = g.ways.find((w) => w.label && w.label === w.num.main)?.label;
+    const cnt = {}; for (const w of g.ways) if (w.label) cnt[w.label] = (cnt[w.label] || 0) + w.st.L;
+    g.num = main || Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  }
+  // a chave "n4" (link #n4, favoritos) fica com a pista que realmente mostra o número 4
+  const regs = new Map();
+  for (const g of state.groups.values()) { const m = g.key.match(/^n(\d+)(-\d+)?$/); if (m) { if (!regs.has(m[1])) regs.set(m[1], []); regs.get(m[1]).push(g); } }
+  let changed = false;
+  for (const [n, gs] of regs) {
+    const base = gs.find((g) => g.key === 'n' + n), owner = gs.find((g) => g.num === n);
+    if (base && owner && base !== owner) { const k = owner.key; owner.key = base.key; base.key = k; changed = true; }
+  }
+  if (changed) {
+    const m = new Map();
+    for (const g of state.groups.values()) { for (const w of g.ways) w.key = g.key; m.set(g.key, g); }
+    state.groups = m;
+  }
+}
+// rótulo do trecho: 11a, 11b... (vazio quando não tem número próprio)
+const secLabel = (p) => p.label || '';
+// selo com o número, ou um círculo vazio quando a pista não tem número
+const badge = (lab, diff, extra = '') => lab
+  ? `<span class="badge ${diff.key === 'yellow' ? 'yellow' : ''} ${extra}" style="background:${diff.color}">${esc(lab)}</span>`
+  : `<span class="badge nn ${extra}" style="border-color:${diff.color}" title="No number"></span>`;
 const pieceTitle = (p) => {
   const g = state.groups.get(p.key);
   const lab = secLabel(p);
@@ -267,7 +315,9 @@ function draw() {
   if (z >= 13) {
     for (const g of state.groups.values()) {
       if (!g.num || !g.ways.some(visible)) continue;
-      const anchor = visible(g.main) ? g.main : g.ways.filter(visible).reduce((a, b) => (b.st.L > a.st.L ? b : a));
+      const own = g.ways.filter((w) => w.label === g.num && visible(w));
+      const pool = own.length ? own : g.ways.filter(visible);
+      const anchor = pool.reduce((a, b) => (b.st.L > a.st.L ? b : a));
       const pr = anchor.prof, mid = pr[Math.floor(pr.length / 2)];
       const cls = `pnum ${g.diff.key === 'yellow' ? 'yellow' : ''} ${state.favs.has(g.key) ? 'fav' : ''}`;
       const w = 10 + String(g.num).length * 8;
@@ -278,9 +328,12 @@ function draw() {
     }
   }
   if (z >= 15) {
-    for (const p of state.pistes) {
-      if (!p.num || p.num.sub === p.num.main || p.st.L < 120 || !visible(p)) continue;
-      const g = state.groups.get(p.key); if (g?.main === p) continue;
+    const done = new Set();
+    const byLen = [...state.pistes].sort((a, b) => b.st.L - a.st.L);
+    for (const p of byLen) {
+      if (!p.label || p.st.L < 120 || !visible(p)) continue;
+      const g = state.groups.get(p.key); if (p.label === g?.num || done.has(p.label)) continue;
+      done.add(p.label);
       const mid = p.prof[Math.floor(p.prof.length / 2)];
       const lab = secLabel(p), w = 8 + lab.length * 7;
       L.marker([mid[2], mid[3]], {
@@ -295,7 +348,7 @@ function draw() {
       const pr = g.main.prof, mid = pr[Math.floor(pr.length / 2)];
       const cls = `pnum dot ${g.diff.key === 'yellow' ? 'yellow' : ''} ${state.favs.has(g.key) ? 'fav' : ''}`;
       L.marker([mid[2], mid[3]], {
-        icon: L.divIcon({ className: '', html: `<div class="${cls}" style="background:${g.diff.color}" title="${esc(g.name)}">•</div>`, iconSize: [18, 18], iconAnchor: [9, 9] }),
+        icon: L.divIcon({ className: '', html: `<div class="${cls}" style="border-color:${g.diff.color}" title="${esc(g.name)} (no number)"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] }),
         keyboard: false, title: g.name,
       }).on('click', () => select(g.key)).addTo(layers.labels);
     }
@@ -337,9 +390,9 @@ function drawSelection() {
   }
   for (const w of g.ways) {
     if (w === p || w.area || w.st.L < 80) continue;
-    const mid = w.prof[Math.floor(w.prof.length / 2)], lab = secLabel(w) || '•', wd = 10 + lab.length * 7;
+    const mid = w.prof[Math.floor(w.prof.length / 2)], lab = secLabel(w), wd = lab ? 10 + lab.length * 7 : 16;
     L.marker([mid[2], mid[3]], {
-      icon: L.divIcon({ className: '', html: `<div class="pnum sec" style="background:${w.diff.color};width:${wd}px">${esc(lab)}</div>`, iconSize: [wd, 16], iconAnchor: [wd / 2, 8] }),
+      icon: L.divIcon({ className: '', html: lab ? `<div class="pnum sec" style="background:${w.diff.color};width:${wd}px">${esc(lab)}</div>` : `<div class="pnum sec nn" style="border-color:${w.diff.color};width:${wd}px"></div>`, iconSize: [wd, 16], iconAnchor: [wd / 2, 8] }),
       keyboard: false, zIndexOffset: 500,
     }).on('click', () => select(g.key, w.id)).addTo(layers.sel);
   }
@@ -349,9 +402,9 @@ function drawSelection() {
   const a = p.prof[0], b = p.prof.at(-1);
   L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Top').addTo(layers.sel);
   L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Bottom').addTo(layers.sel);
-  const mid = p.prof[Math.floor(p.prof.length / 2)], lab = secLabel(p) || '•', wd = 14 + lab.length * 8;
+  const mid = p.prof[Math.floor(p.prof.length / 2)], lab = secLabel(p), wd = lab ? 14 + lab.length * 8 : 20;
   L.marker([mid[2], mid[3]], {
-    icon: L.divIcon({ className: '', html: `<div class="pnum sec on" style="background:${p.diff.color};width:${wd}px">${esc(lab)}</div>`, iconSize: [wd, 20], iconAnchor: [wd / 2, 10] }),
+    icon: L.divIcon({ className: '', html: lab ? `<div class="pnum sec on" style="background:${p.diff.color};width:${wd}px">${esc(lab)}</div>` : `<div class="pnum sec on nn" style="border-color:${p.diff.color};width:${wd}px"></div>`, iconSize: [wd, 20], iconAnchor: [wd / 2, 10] }),
     keyboard: false, interactive: false, zIndexOffset: 600,
   }).addTo(layers.sel);
 }
@@ -382,7 +435,7 @@ function renderPanel(g, p) {
   const st = p.st, d = p.diff, fav = state.favs.has(g.key);
   const n = notes(st, p.tags);
   const lab = secLabel(p);
-  const sub = lab && lab !== g.num ? ` · section <b>${esc(lab)}</b>` : g.ways.length > 1 ? ` · section <b>${esc(lab || '•')}</b>` : '';
+  const sub = lab ? (g.ways.length > 1 || lab !== g.num ? ` · section <b>${esc(lab)}</b>` : '') : ' · no number';
   const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
   const secWays = g.ways.filter((w) => (!w.area || !g.ways.some((o) => !o.area)) && (w.st.L >= 20 || w === p));
   // o mesmo rótulo em vários pedaços separados: numera as partes (11a · part 2)
@@ -392,16 +445,16 @@ function renderPanel(g, p) {
   const secRow = (w) => {
     const c = connections(w);
     const same = (x) => x.p.key === g.key;
-    const f = c.from.filter(same).map((x) => secLabel(x.p) || '•'), t = c.to.filter(same).map((x) => secLabel(x.p) || '•');
+    const f = c.from.filter(same).map((x) => secLabel(x.p) || '○'), t = c.to.filter(same).map((x) => secLabel(x.p) || '○');
     const rel = [f.length ? `from ${[...new Set(f)].join(', ')}` : 'start', t.length ? `into ${[...new Set(t)].join(', ')}` : 'end'].join(' → ');
-    return `<li><button data-id="${w.id}" class="${w === p ? 'on' : ''}"><span class="badge ${w.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${w.diff.color}">${esc(secLabel(w) || '•')}</span>
+    return `<li><button data-id="${w.id}" class="${w === p ? 'on' : ''}">${badge(secLabel(w), w.diff)}
       <span><b>${esc(w.name || g.name)}</b>${w.area ? ' (area)' : ''}<small>${partTxt(w)}</small><br><small>${fmt.km(w.st.L)} · ${Math.round(w.st.zStart)}→${Math.round(w.st.zEnd)} m · max. ${fmt.pc(w.st.max100.pct)} · ${esc(rel)}</small></span></button></li>`;
   };
-  const chips = secWays.length > 1 ? `<h3>Sections of piste ${esc(g.num || '')} (${secWays.length})</h3>
+  const chips = secWays.length > 1 ? `<h3>Sections of ${g.num ? 'piste ' + esc(g.num) : 'this piste'} (${secWays.length})</h3>
     <p class="small muted">Each section is a separate stretch on the official map (e.g. 11, 11a, 11b). The numbers above are only for the section in bold. On the map it is the thick line; the others are dashed.</p>
     <ul class="sections">${secWays.map(secRow).join('')}</ul>` : '';
   const cn = connections(p);
-  const link = (x) => `<button class="cx" data-k="${esc(x.p.key)}" data-id="${x.p.id}"><span class="badge ${x.p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${x.p.diff.color}">${esc(secLabel(x.p) || '•')}</span>${esc(x.p.name || state.groups.get(x.p.key)?.name || '')} <small>· ${Math.round(x.z)} m</small></button>`;
+  const link = (x) => `<button class="cx" data-k="${esc(x.p.key)}" data-id="${x.p.id}">${badge(secLabel(x.p), x.p.diff)}${esc(x.p.name || state.groups.get(x.p.key)?.name || '')} <small>· ${Math.round(x.z)} m</small></button>`;
   const liftTxt = (arr) => [...new Set(arr.map((l) => l.tags.name || LIFT_TYPES[l.tags.aerialway] || 'Lift'))].map((n) => `<span class="cx lift">🚡 ${esc(n)}</span>`).join('');
   const conn = `<div class="conn">
       <div><h4>At the top: connects with</h4>${cn.from.map(link).join('') || ''}${liftTxt(cn.lifts.up)}${!cn.from.length && !cn.lifts.up.length ? '<span class="muted small">no other piste or lift at the top</span>' : ''}</div>
@@ -410,7 +463,7 @@ function renderPanel(g, p) {
   const distTotal = st.dist.reduce((a, b) => a + b, 0) || 1;
   $('#panelBody').innerHTML = `
     <div class="p-head">
-      <span class="badge ${d.key === 'yellow' ? 'yellow' : ''}" style="background:${d.color}">${esc(lab || g.num || '–')}</span>
+      ${badge(lab, d)}
       <div class="p-title"><h2>${esc(g.name)}</h2><p>${esc(state.resort.name)}${sub}</p></div>
     </div>
     <div class="tags">
@@ -431,6 +484,7 @@ function renderPanel(g, p) {
       <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>max. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
     </div>
     ${p.unreliable ? '<ul class="notes"><li class="warn">Profile not reliable: this piste is mapped as a large, irregular area, and the centre line used for measuring does not follow the descent. Treat these numbers with caution.</li></ul>' : ''}
+    ${p.dropped ? `<ul class="notes"><li class="info">OpenStreetMap gives this stretch the number ${esc(p.dropped)}, but another piste in this area already uses ${esc(p.dropped)}. To avoid repeated numbers it is shown without a number here. Check the official piste map.</li></ul>` : ''}
     ${conn}
     ${chips}
     ${snowBox(p)}
@@ -521,7 +575,7 @@ function renderSnowTop() {
   const all = [...best.values()].sort((a, b) => b.snow.score - a.snow.score || b.st.L - a.st.L);
   const top = all.filter((p) => p.st.L >= 600).concat(all.filter((p) => p.st.L < 600)).slice(0, 10);
   $('#snowTop').innerHTML = top.map((p) => { const g = state.groups.get(p.key);
-    return `<li><button data-k="${esc(p.key)}" data-id="${p.id}"><span class="badge ${p.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${p.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(p.st.L)} · max. ${fmt.pc(p.st.max100.pct)}</small></span><span class="sc">${p.snow.score}</span></button></li>`; }).join('')
+    return `<li><button data-k="${esc(p.key)}" data-id="${p.id}">${badge(secLabel(p), p.diff)}<span>${esc(g.name)}<br><small class="muted">${fmt.km(p.st.L)} · max. ${fmt.pc(p.st.max100.pct)}</small></span><span class="sc">${p.snow.score}</span></button></li>`; }).join('')
     || '<li class="muted">No piste long enough.</li>';
   for (const b of document.querySelectorAll('#snowTop button')) b.onclick = () => select(b.dataset.k, +b.dataset.id, { fly: true });
 }
@@ -549,7 +603,7 @@ function toggleFav(key) {
 function renderFavs() {
   $('#favCount').textContent = state.favs.size;
   const items = [...state.favs].map((k) => state.groups.get(k)).filter(Boolean);
-  $('#favList').innerHTML = items.length ? items.map((g) => `<li><button class="go" data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span><span>${esc(g.name)}<br><small class="muted">${fmt.km(g.main.st.L)} · max. ${fmt.pc(g.main.st.max100.pct)}</small></span></button><button class="rm" data-k="${esc(g.key)}" aria-label="Remove">×</button></li>`).join('')
+  $('#favList').innerHTML = items.length ? items.map((g) => `<li><button class="go" data-k="${esc(g.key)}">${badge(g.num, g.diff)}<span>${esc(g.name)}<br><small class="muted">${fmt.km(g.main.st.L)} · max. ${fmt.pc(g.main.st.max100.pct)}</small></span></button><button class="rm" data-k="${esc(g.key)}" aria-label="Remove">×</button></li>`).join('')
     : '<li class="empty">None yet. Open a piste and tap “Add to favourites”.</li>';
   for (const b of document.querySelectorAll('#favList .go')) b.onclick = () => { $('#favs').hidden = true; select(b.dataset.k, null, { fly: true }); };
   for (const b of document.querySelectorAll('#favList .rm')) b.onclick = () => toggleFav(b.dataset.k);
@@ -561,7 +615,7 @@ function search(q) {
   if (!q) { ul.hidden = true; return; }
   const hits = [...state.groups.values()].filter((g) => (g.num && g.num.startsWith(q)) || g.name.toLowerCase().includes(q) || g.ways.some((w) => (w.name || '').toLowerCase().includes(q)))
     .sort((a, b) => (+a.num || 999) - (+b.num || 999)).slice(0, 12);
-  ul.innerHTML = hits.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}"><span class="badge ${g.diff.key === 'yellow' ? 'yellow' : ''}" style="background:${g.diff.color}">${esc(g.num || '–')}</span>${esc(g.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nothing found.</li>';
+  ul.innerHTML = hits.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}">${badge(g.num, g.diff)}${esc(g.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nothing found.</li>';
   ul.hidden = false;
   for (const b of ul.querySelectorAll('button')) b.onclick = () => { ul.hidden = true; $('#q').value = ''; select(b.dataset.k, null, { fly: true }); };
 }

@@ -176,3 +176,9 @@ details.explain td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-
 .conn .cx{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 6px;margin-bottom:4px;font-size:12.5px;cursor:pointer}
 .conn .cx.lift{cursor:default;border-style:dashed}
 .conn .cx small{color:#5b6b7a}
+
+.badge.nn{background:#fff!important;border:3px solid;border-radius:50%;min-width:0;width:22px;height:22px;padding:0}
+.p-head .badge.nn{width:34px;height:34px;min-width:0;border-width:4px}
+.pnum.dot{background:#fff!important;border:3px solid;width:16px!important;height:16px;border-radius:50%}
+.pnum.sec.nn{background:#fff;border:3px solid;height:16px;border-radius:50%;width:16px!important}
+.pnum.sec.on.nn{width:20px!important;height:20px}
