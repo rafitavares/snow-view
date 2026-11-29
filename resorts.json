@@ -425,6 +425,10 @@
     "zoom": 14,
     "official": [
       {
+        "label": "Elm piste map 2026/27 (official, sportbahnenelm.ch)",
+        "url": "https://sportbahnenelm.ch/files/sportbahnenelm.ch/media/PDFs/Winter/2026_27/SPE_Pistenplan_mit_Legenden_2026-27.jpg?version=956d962208329234"
+      },
+      {
         "label": "Sportbahnen Elm – official website",
         "url": "https://www.sportbahnenelm.ch"
       }
