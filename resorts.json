@@ -231,5 +231,203 @@
         "url": "https://www.arosalenzerheide.swiss"
       }
     ]
+  },
+  {
+    "id": "sattel",
+    "name": "Sattel-Hochstuckli",
+    "country": "CH",
+    "bbox": [
+      8.6,
+      47.05,
+      8.7,
+      47.1
+    ],
+    "center": [
+      47.075,
+      8.645
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Sattel-Hochstuckli – official website",
+        "url": "https://www.sattel-hochstuckli.ch"
+      },
+      {
+        "label": "Trail map (skiresort.info)",
+        "url": "https://www.skiresort.info/ski-resort/sattel-hochstuckli/trail-map"
+      }
+    ]
+  },
+  {
+    "id": "stoos",
+    "name": "Stoos – Fronalpstock/Klingenstock",
+    "country": "CH",
+    "bbox": [
+      8.6,
+      46.95,
+      8.73,
+      47.01
+    ],
+    "center": [
+      46.977,
+      8.663
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Stoos – skiing & snowboarding (official)",
+        "url": "https://www.stoos.ch/en/stories/skifahren"
+      },
+      {
+        "label": "Stoos – ticket prices (official)",
+        "url": "https://www.stoos.ch/en/pages/winter-sports-ticket-prices"
+      }
+    ]
+  },
+  {
+    "id": "gruesch",
+    "name": "Grüsch-Danusa",
+    "country": "CH",
+    "bbox": [
+      9.6,
+      46.91,
+      9.72,
+      47.0
+    ],
+    "center": [
+      46.946,
+      9.65
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Grüsch-Danusa on graubuenden.ch",
+        "url": "https://www.graubuenden.ch/de/aktivitaeten/winter/skifahren/skigebiete/gruesch-danusa"
+      },
+      {
+        "label": "Trail map (OnTheSnow)",
+        "url": "https://www.onthesnow.com/graubunden/gruesch-danusa/trailmap.html"
+      }
+    ]
+  },
+  {
+    "id": "bernau",
+    "name": "Bernau im Schwarzwald (DE)",
+    "country": "DE",
+    "dem": "eudem25m",
+    "bbox": [
+      7.98,
+      47.77,
+      8.1,
+      47.84
+    ],
+    "center": [
+      47.8,
+      8.03
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Spitzenberg/Köpfle trail map (skiresort.info)",
+        "url": "https://www.skiresort.info/ski-resort/spitzenbergkoepfle-innerlehen-bernau-im-schwarzwald/trail-map"
+      },
+      {
+        "label": "Hofeck ski area (snow-online)",
+        "url": "https://snow-online.com/ski-resort/hofeck.html"
+      }
+    ]
+  },
+  {
+    "id": "ischgl",
+    "name": "Ischgl / Samnaun – Silvretta Arena (AT)",
+    "country": "AT",
+    "dem": "eudem25m",
+    "bbox": [
+      10.2,
+      46.88,
+      10.42,
+      47.02
+    ],
+    "center": [
+      46.965,
+      10.32
+    ],
+    "zoom": 13,
+    "official": [
+      {
+        "label": "Interactive piste map (ischgl.com)",
+        "url": "https://www.ischgl.com/piste-ski-map-ischgl.en.htm"
+      },
+      {
+        "label": "Samnaun piste map (samnaun.ch)",
+        "url": "https://www.samnaun.ch/node/90"
+      }
+    ]
+  },
+  {
+    "id": "savognin",
+    "name": "Savognin",
+    "country": "CH",
+    "bbox": [
+      9.56,
+      46.55,
+      9.71,
+      46.64
+    ],
+    "center": [
+      46.59,
+      9.62
+    ],
+    "zoom": 13,
+    "official": [
+      {
+        "label": "Savognin on graubuenden.ch",
+        "url": "https://www.graubuenden.ch/de/aktivitaeten/winter/skifahren/skigebiete/savognin"
+      }
+    ]
+  },
+  {
+    "id": "obersaxen",
+    "name": "Obersaxen Mundaun Val Lumnezia",
+    "country": "CH",
+    "bbox": [
+      9.03,
+      46.68,
+      9.2,
+      46.79
+    ],
+    "center": [
+      46.74,
+      9.11
+    ],
+    "zoom": 13,
+    "official": [
+      {
+        "label": "Obersaxen Mundaun on graubuenden.ch",
+        "url": "https://www.graubuenden.ch/en/activities/winter/skiing/ski-resorts/bergbahnen-obersaxen-mundaun"
+      }
+    ]
+  },
+  {
+    "id": "elm",
+    "name": "Elm",
+    "country": "CH",
+    "bbox": [
+      9.1,
+      46.87,
+      9.23,
+      46.94
+    ],
+    "center": [
+      46.905,
+      9.155
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Sportbahnen Elm – official website",
+        "url": "https://www.sportbahnenelm.ch"
+      }
+    ]
   }
 ]

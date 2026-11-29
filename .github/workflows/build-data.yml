@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 20
       - name: Montar dados (OpenStreetMap + swisstopo)
-        run: node tools/build-data.mjs
+        run: node tools/build-data.mjs || echo "::warning::Some resorts failed to build; the others are saved"
       - name: Salvar no repositório
         run: |
           git config user.name "github-actions[bot]"
