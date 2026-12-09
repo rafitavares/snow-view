@@ -150,6 +150,7 @@ function prepare(data) {
 // quando o fim de um coincide com o início do outro.
 const dist2 = (a, b) => { const dy = (a[2] - b[2]) * 111320, dx = (a[3] - b[3]) * 111320 * Math.cos(a[2] * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); };
 function mergeKey(p) {
+  if (p.sled) return 'sled';
   if (p.area || p.tags.highway) return null;
   if (p.num) return 'n' + String(p.num.sub).toLowerCase() + '|' + p.diff.key;
   if (p.name) return 'm' + p.name.toLowerCase() + '|' + p.diff.key;
