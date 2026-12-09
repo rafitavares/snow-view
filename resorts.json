@@ -563,30 +563,6 @@
     ]
   },
   {
-    "id": "sled-uetliberg",
-    "name": "Uetliberg – Triemli, Zürich (ZH)",
-    "kind": "sled",
-    "country": "CH",
-    "bbox": [
-      8.46,
-      47.33,
-      8.52,
-      47.38
-    ],
-    "center": [
-      47.355,
-      8.49
-    ],
-    "zoom": 14,
-    "about": "About 3.1 km from Uetliberg to Triemli, quick to reach from Zürich. Only open when there is enough snow at low altitude.",
-    "official": [
-      {
-        "label": "Best sled runs in Switzerland (freizeit.ch)",
-        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
-      }
-    ]
-  },
-  {
     "id": "sled-engelberg",
     "name": "Gerschnialp – Engelberg (OW)",
     "kind": "sled",
@@ -631,54 +607,6 @@
       {
         "label": "Best sled runs in Switzerland (freizeit.ch)",
         "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
-      }
-    ]
-  },
-  {
-    "id": "sled-brambrueesch",
-    "name": "Brambrüesch – Chur (GR)",
-    "kind": "sled",
-    "country": "CH",
-    "bbox": [
-      9.47,
-      46.8,
-      9.55,
-      46.86
-    ],
-    "center": [
-      46.83,
-      9.51
-    ],
-    "zoom": 14,
-    "about": "Chur's own mountain: sled runs above the city, listed among the best runs for adventure-seekers.",
-    "official": [
-      {
-        "label": "Best sled runs in Switzerland (freizeit.ch)",
-        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
-      }
-    ]
-  },
-  {
-    "id": "sled-feldis",
-    "name": "Feldis – Mutta / Domat-Ems (GR)",
-    "kind": "sled",
-    "country": "CH",
-    "bbox": [
-      9.4,
-      46.77,
-      9.5,
-      46.83
-    ],
-    "center": [
-      46.8,
-      9.45
-    ],
-    "zoom": 14,
-    "about": "Two runs of about 5 km each: Mutta–Feldis for the whole family, Feldis–Domat/Ems only for experienced sledgers.",
-    "official": [
-      {
-        "label": "Sledging in Switzerland for families (familienleben.ch)",
-        "url": "https://www.familienleben.ch/freizeit/hobbys/schlitteln-in-der-schweiz-2109"
       }
     ]
   }
