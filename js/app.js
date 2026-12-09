@@ -649,22 +649,51 @@ function search(q) {
 }
 
 // ---------- início ----------
+// ---------- escolha da estação: lista em ordem alfabética com busca ----------
+const norm = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function resortPicker(resorts) {
+  const btn = $('#resortBtn'), pop = $('#resortPop'), q = $('#resortQ'), list = $('#resortList');
+  $('#resortName').textContent = state.resort.name;
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+  const ski = resorts.filter((r) => r.kind !== 'sled').sort(byName), sled = resorts.filter((r) => r.kind === 'sled').sort(byName);
+  let shown = [];
+  const go = (id) => { store.set('snowview:resort', id); location.href = location.pathname + '?r=' + encodeURIComponent(id); };
+  const render = () => {
+    const words = norm(q.value).split(/\s+/).filter(Boolean);
+    const hit = (r) => words.every((w) => norm(r.name + ' ' + r.id + ' ' + (r.country || '')).includes(w));
+    const a = ski.filter(hit), b = sled.filter(hit);
+    shown = a.concat(b);
+    const li = (r) => `<li><button role="option" data-id="${esc(r.id)}" class="${r.id === state.resort.id ? 'cur' : ''}">${esc(r.name)}</button></li>`;
+    list.innerHTML = (a.length ? `<li class="gh">Ski resorts</li>${a.map(li).join('')}` : '')
+      + (b.length ? `<li class="gh">🛷 Sled runs</li>${b.map(li).join('')}` : '')
+      || '<li class="gh">No resort found</li>';
+    for (const x of list.querySelectorAll('button')) x.onclick = () => go(x.dataset.id);
+  };
+  const open = (on) => {
+    pop.hidden = !on; btn.setAttribute('aria-expanded', on);
+    if (on) { q.value = ''; render(); q.focus(); list.querySelector('.cur')?.scrollIntoView({ block: 'center' }); }
+  };
+  btn.onclick = (e) => { e.stopPropagation(); open(pop.hidden); };
+  q.oninput = render;
+  q.onkeydown = (e) => {
+    if (e.key === 'Enter' && shown.length) go(shown[0].id);
+    if (e.key === 'Escape') open(false);
+  };
+  pop.onclick = (e) => e.stopPropagation();
+  document.addEventListener('click', () => open(false));
+}
+
 async function start(force = false) {
   const resorts = await (await fetch('resorts.json')).json();
   const want = new URLSearchParams(location.search).get('r') || store.get('snowview:resort', null);
   state.resort = resorts.find((r) => r.id === want) || resorts[0];
   store.set('snowview:resort', state.resort.id);
-  const sel = $('#resortSel');
-  const opt = (r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`;
-  sel.innerHTML = `<optgroup label="Ski resorts">${resorts.filter((r) => r.kind !== 'sled').map(opt).join('')}</optgroup>`
-    + `<optgroup label="🛷 Sled runs">${resorts.filter((r) => r.kind === 'sled').map(opt).join('')}</optgroup>`;
+  resortPicker(resorts);
   const isSled = state.resort.kind === 'sled';
   if (isSled) { state.showSled = true; $('#sledLayer').checked = true; document.querySelector('details.sleds').open = true; }
   $('#sledAbout').hidden = !state.resort.about; $('#sledAbout').textContent = state.resort.about || '';
-  sel.value = state.resort.id;
   $('#officialList').innerHTML = (state.resort.official || []).map((o) => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.label)}</a></li>`).join('')
     || '<li class="small muted">No link for this resort yet.</li>';
-  sel.onchange = () => { store.set('snowview:resort', sel.value); location.href = location.pathname + '?r=' + encodeURIComponent(sel.value); };
   document.title = `Snow View · ${state.resort.name}`;
   if (!map._loaded) map.setView(state.resort.center, state.resort.zoom);
   // mapa de fundo conforme o país

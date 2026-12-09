@@ -17,7 +17,8 @@
 <div id="map" aria-label="Piste map"></div>
 
 <header class="bar">
-  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 6 3-4 6 11z"/></svg><b>Snow View</b><select id="resortSel" aria-label="Ski resort"></select></div>
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 6 3-4 6 11z"/></svg><b>Snow View</b><div class="rpick"><button id="resortBtn" class="rbtn" aria-haspopup="listbox" aria-expanded="false"><span id="resortName">…</span><i>▾</i></button>
+    <div id="resortPop" class="rpop" hidden><input id="resortQ" type="search" placeholder="Type to find a resort…" autocomplete="off" aria-label="Find resort"><ul id="resortList" role="listbox"></ul></div></div></div>
   <div class="search"><input id="q" type="search" placeholder="Search piste (no. or name)" autocomplete="off" aria-label="Search piste"><ul id="results" hidden></ul></div>
   <button id="favBtn" class="btn" aria-label="Favourites"><svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg><span id="favCount">0</span></button>
 </header>
