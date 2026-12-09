@@ -25,7 +25,9 @@ export const DIFFICULTY = {
   freeride: { key: 'yellow', color: '#f0c419', name: 'Yellow', level: 'freeride route', limit: null },
   extreme: { key: 'yellow', color: '#f0c419', name: 'Yellow', level: 'extreme', limit: null },
 };
+export const SLED = { key: 'sled', color: '#8e3fb8', name: 'Sled run (Schlitten)', level: 'toboggan run', limit: null };
 export function difficultyOf(tags) {
+  if (tags['piste:type'] === 'sled') return SLED;
   const d = tags['piste:difficulty'];
   if (DIFFICULTY[d]) return DIFFICULTY[d];
   if (tags['piste:grooming'] === 'backcountry') return DIFFICULTY.freeride;

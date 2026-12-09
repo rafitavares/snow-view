@@ -97,7 +97,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 
 // Uma consulta só, com pistas e teleféricos (mais leve para o OpenStreetMap)
 async function fromOverpass([w, s, e, n]) {
-  const q = `[out:json][timeout:60];(way["piste:type"="downhill"](${s},${w},${n},${e});way["aerialway"](${s},${w},${n},${e}););out body;>;out skel qt;`;
+  const q = `[out:json][timeout:60];(way["piste:type"="downhill"](${s},${w},${n},${e});way["piste:type"="sled"](${s},${w},${n},${e});way["aerialway"](${s},${w},${n},${e}););out body;>;out skel qt;`;
   for (const url of OVERPASS) {
     try {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 70000);
@@ -116,7 +116,7 @@ export async function buildResort(resort, onProgress = () => {}) {
   const nodes = {}, ways = {};
   const take = (el) => {
     if (el.type === 'node') nodes[el.id] = [el.lat, el.lon];
-    else if (el.type === 'way' && el.tags && (el.tags['piste:type'] === 'downhill' || el.tags.aerialway)) ways[el.id] = el;
+    else if (el.type === 'way' && el.tags && (el.tags['piste:type'] === 'downhill' || el.tags['piste:type'] === 'sled' || el.tags.aerialway)) ways[el.id] = el;
   };
   onProgress({ stage: 'osm', done: 0, total: 1 });
   const ov = await fromOverpass(resort.bbox);

@@ -2,8 +2,7 @@
 import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js';
 import {
   SLOPE_CLASSES, slopeColor, deg, difficultyOf, groomingOf, pisteNumber, pisteName,
-  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD, UPHILL_COLOR,
-} from './analysis.js';
+  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD, UPHILL_COLOR, SLED } from './analysis.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,7 +33,7 @@ const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { cr
 const state = {
   resort: null, pistes: [], groups: new Map(), lifts: [],
   color: store.get('snowview:color', 'difficulty'),
-  favs: new Set(), sel: null, onlyFav: false,
+  favs: new Set(), sel: null, onlyFav: false, sleds: [], showSled: store.get('snowview:sled', false),
   filt: store.get('snowview:filters', { diffs: ['blue', 'red', 'black', 'yellow'], maxSlope: 50, snowOnly: false }),
 };
 
@@ -75,15 +74,18 @@ function prepare(data) {
   state.dem = data.dem || 'swisstopo';
   const minGain = data.dem && data.dem !== 'swisstopo' ? 2 : 1;
   const raw = data.pistes.map((p) => {
-    const num = pisteNumber(p.tags);
-    return { ...p, ids: [p.id], num, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags),
-      key: num ? 'n' + num.main : 'w' + p.id };
+    const sled = p.tags['piste:type'] === 'sled';
+    const num = sled ? null : pisteNumber(p.tags);
+    return { ...p, ids: [p.id], num, sled, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags),
+      key: sled ? 's' + p.id : num ? 'n' + num.main : 'w' + p.id };
   });
-  state.pistes = mergeFragments(raw).map((p) => ({ ...p, st: stats(p.prof, { minGain }) }));
+  const all = mergeFragments(raw).map((p) => ({ ...p, st: stats(p.prof, { minGain }) }));
+  state.pistes = all.filter((p) => !p.sled);
+  state.sleds = all.filter((p) => p.sled);
   // trechos com o mesmo número só formam a mesma pista se estiverem ligados no mapa
   // (estações vizinhas, como Arosa e Lenzerheide, repetem números)
   const byNum = new Map();
-  for (const p of state.pistes) { if (!byNum.has(p.key)) byNum.set(p.key, []); byNum.get(p.key).push(p); }
+  for (const p of all) { if (!byNum.has(p.key)) byNum.set(p.key, []); byNum.get(p.key).push(p); }
   const near = (a, b, lim = 150) => {
     const pa = a.prof.filter((_, i) => i % 3 === 0 || i === a.prof.length - 1), pb = b.prof.filter((_, i) => i % 3 === 0 || i === b.prof.length - 1);
     for (const q of pa) for (const r of pb) {
@@ -125,7 +127,8 @@ function prepare(data) {
       w.width = w.area ? areaWidth(w.geom, w.st.L) : (tw > 0 ? tw : g.width);
       // área desenhada de forma irregular: a linha central não segue a pista e o perfil não vale
       w.unreliable = w.area && (w.st.uphills.length >= 3 || w.st.max100.pct > 55 || (w.width != null && w.width > 120));
-      w.snow = w.tags.highway
+      w.snow = w.sled ? { score: null, reasons: ['Sled run: the snowboard rating does not apply.'] }
+        : w.tags.highway
         ? { score: null, reasons: ['This is a road or path used as a ski way, not a piste.'] }
         : w.unreliable ? { score: null, reasons: ['Profile not reliable: this piste is mapped as an irregular area, and the centre line does not follow the descent.'] }
         : snowScore(w.st, w.width, !(w.groom.groomed === false || w.diff.key === 'yellow'));
@@ -253,6 +256,7 @@ const profLatLngs = (p, d0 = 0, d1 = Infinity) => {
 const filtersActive = () => state.filt.diffs.length < 4 || state.filt.maxSlope < 50 || state.filt.snowOnly;
 const visible = (p) => {
   if (state.onlyFav && !state.favs.has(p.key)) return false;
+  if (p.sled) return state.showSled;
   const f = state.filt;
   if (['blue', 'red', 'black', 'yellow'].includes(p.diff.key) && !f.diffs.includes(p.diff.key)) return false;
   if (f.maxSlope < 50 && (p.unreliable || p.st.max100.pct > f.maxSlope)) return false;
@@ -284,7 +288,7 @@ function draw() {
   for (const k of ['areas', 'gold', 'pistes', 'labels']) layers[k].clearLayers();
   const z = map.getZoom();
   const hits = [];
-  for (const p of state.pistes) {
+  for (const p of state.showSled ? state.pistes.concat(state.sleds) : state.pistes) {
     if (!visible(p)) continue;
     const click = (e) => { L.DomEvent.stop(e); select(p.key, p.id); };
     const yellow = p.diff.key === 'yellow';
@@ -414,6 +418,7 @@ function legend() {
     ? SLOPE_CLASSES.map((c) => `<span><i style="background:${c.color}"></i>${c.short}</span>`)
     : [['#1f6fd1', 'Blue'], ['#d7262e', 'Red'], ['#151515', 'Black']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`)
       .concat('<span><i class="dash"></i>Yellow / freeride</span>', '<span><i style="background:#1d1d1d;height:2px"></i>Lift</span>');
+  if (state.showSled && state.sleds.length) items.push(`<span><i style="background:${SLED.color}"></i>Sled run</span>`);
   items.push('<span><i style="background:#000;height:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #c9d3dc"></i>Uphill</span>', '<span><i class="gold"></i>Favourite</span>');
   $('#legend').innerHTML = items.join('');
 }
@@ -485,9 +490,9 @@ function renderPanel(g, p) {
     </div>
     ${p.unreliable ? '<ul class="notes"><li class="warn">Profile not reliable: this piste is mapped as a large, irregular area, and the centre line used for measuring does not follow the descent. Treat these numbers with caution.</li></ul>' : ''}
     ${p.dropped ? `<ul class="notes"><li class="info">OpenStreetMap gives this stretch the number ${esc(p.dropped)}, but another piste in this area already uses ${esc(p.dropped)}. To avoid repeated numbers it is shown without a number here. Check the official piste map.</li></ul>` : ''}
-    ${conn}
+    ${p.sled ? '' : conn}
     ${chips}
-    ${snowBox(p)}
+    ${p.sled ? sledBox(p) : snowBox(p)}
     <h3>Descent profile</h3>
     <div class="chart"><svg id="chart" role="img" aria-label="Altitude profile coloured by slope"></svg></div>
     <div class="readout" id="readout">Move your finger along the chart to see each stretch on the map.</div>
@@ -551,6 +556,27 @@ function drawChart(p) {
   new ResizeObserver(paint).observe(svg);
 }
 
+function sledBox(p) {
+  const st = p.st;
+  const steep = st.max100.pct;
+  const t = steep > 30 ? 'Has a steep stretch (over 30% on 100 m): take care, especially when icy.'
+    : steep > 20 ? 'Moderate, with some faster stretches.' : 'Gentle overall.';
+  return `<div class="snowbox"><div class="head"><b style="color:${SLED.color}">🛷</b><span><b style="font:600 15px var(--font)">Sled run</b></span></div>
+    <ul><li class="u">${esc(t)}</li>${st.uphills.length ? `<li class="n">${st.uphills.length} uphill stretch${st.uphills.length > 1 ? 'es' : ''} (shown in black): you will have to push or walk.</li>` : ''}${st.flats?.length ? `<li class="u">Flat stretches where the sled may stop.</li>` : ''}</ul></div>`;
+}
+function renderSleds() {
+  const ls = [...state.sleds].filter((p) => p.st.L >= 150).sort((a, b) => b.st.L - a.st.L);
+  $('#sledCount').hidden = !ls.length; $('#sledCount').textContent = ls.length;
+  $('#sledList').innerHTML = ls.map((p) => `<li><button data-k="${esc(p.key)}" data-id="${p.id}"><span>${esc(p.name || 'Sled run')}<br><small class="muted">${fmt.km(p.st.L)} · ${Math.round(p.st.zStart - p.st.zEnd)} m drop · avg ${fmt.pc(p.st.avg)}</small></span></button></li>`).join('')
+    || '<li class="muted small">No sled runs mapped in this area.</li>';
+  for (const b of document.querySelectorAll('#sledList button')) b.onclick = () => {
+    if (!state.showSled) { state.showSled = true; $('#sledLayer').checked = true; store.set('snowview:sled', true); draw(); }
+    select(b.dataset.k, +b.dataset.id, { fly: true });
+  };
+}
+$('#sledLayer').checked = state.showSled;
+$('#sledLayer').onchange = (e) => { state.showSled = e.target.checked; store.set('snowview:sled', state.showSled); draw(); };
+
 function snowBox(p) {
   const sn = p.snow;
   if (sn.score == null) return `<div class="snowbox"><div class="head"><b>–</b><span>Snowboard</span></div><p class="small muted">${esc(sn.reasons[0])}</p></div>`;
@@ -565,7 +591,8 @@ function snowBox(p) {
 function filterSummary() {
   const vis = state.pistes.filter(visible);
   const groups = new Set(vis.map((p) => p.key));
-  $('#fsummary').textContent = filtersActive() ? `Showing ${groups.size} pistes (${vis.length} sections) of ${state.groups.size}.` : `${state.groups.size} pistes on the map.`;
+  const nSki = [...state.groups.keys()].filter((k) => !k.startsWith('s')).length;
+  $('#fsummary').textContent = filtersActive() ? `Showing ${groups.size} pistes (${vis.length} sections) of ${nSki}.` : `${nSki} pistes on the map.`;
   const b = $('#fbadge'); b.hidden = !filtersActive(); b.textContent = 'ativo';
 }
 function renderSnowTop() {
@@ -652,7 +679,7 @@ async function start(force = false) {
     $('#retry').hidden = false; $('#retry').onclick = () => { $('#retry').hidden = true; start(true); };
     console.error(e); return;
   }
-  drawLifts(); draw(); renderFavs(); renderSnowTop();
+  drawLifts(); draw(); renderFavs(); renderSnowTop(); renderSleds();
   const h = location.hash.slice(1);
   if (h && state.groups.has(h)) select(h, null, { fly: true });
   else { // enquadra todas as pistas da estação
