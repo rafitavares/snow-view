@@ -440,7 +440,7 @@ function renderPanel(g, p) {
   const st = p.st, d = p.diff, fav = state.favs.has(g.key);
   const n = notes(st, p.tags);
   const lab = secLabel(p);
-  const sub = lab ? (g.ways.length > 1 || lab !== g.num ? ` · section <b>${esc(lab)}</b>` : '') : ' · no number';
+  const sub = p.sled ? '' : lab ? (g.ways.length > 1 || lab !== g.num ? ` · section <b>${esc(lab)}</b>` : '') : ' · no number';
   const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
   const secWays = g.ways.filter((w) => (!w.area || !g.ways.some((o) => !o.area)) && (w.st.L >= 20 || w === p));
   // o mesmo rótulo em vários pedaços separados: numera as partes (11a · part 2)
