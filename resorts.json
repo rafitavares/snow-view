@@ -433,5 +433,253 @@
         "url": "https://www.sportbahnenelm.ch"
       }
     ]
+  },
+  {
+    "id": "sled-preda",
+    "name": "Preda–Bergün (GR)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      9.72,
+      46.57,
+      9.81,
+      46.65
+    ],
+    "center": [
+      46.61,
+      9.76
+    ],
+    "zoom": 13,
+    "about": "About 6 km and 440 m of drop on the closed Albula pass road, lit at night; back up by the Rhaetian Railway train. One of the best-known sled runs in Switzerland.",
+    "official": [
+      {
+        "label": "Preda–Bergün sledge run (graubuenden.ch)",
+        "url": "https://graubuenden.ch/en/tours/805-preda-bergun-sledge-run"
+      },
+      {
+        "label": "Preda–Bergün (MySwitzerland)",
+        "url": "https://www.myswitzerland.com/en/experiences/route/preda-berguen-schlittelbahn/"
+      }
+    ]
+  },
+  {
+    "id": "sled-pintenfritz",
+    "name": "Big Pintenfritz – Faulhorn/Bussalp–Grindelwald (BE)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      7.93,
+      46.6,
+      8.07,
+      46.69
+    ],
+    "center": [
+      46.65,
+      7.99
+    ],
+    "zoom": 13,
+    "about": "The longest sled run in Europe: from the Faulhorn via Bussalp down to Grindelwald (about 11–15 km depending on the source). The top part needs a ~2 h hike; Bussalp–Grindelwald is the shorter family option.",
+    "official": [
+      {
+        "label": "Grindelwald Bus – Bussalp sledging",
+        "url": "https://www.grindelwaldbus.ch"
+      },
+      {
+        "label": "Big Pintenfritz (swissactivities)",
+        "url": "https://www.swissactivities.com/en-gb/winter-sports/sledding/guided-sledging-tour-interlaken/"
+      }
+    ]
+  },
+  {
+    "id": "sled-muottas",
+    "name": "Muottas Muragl – Punt Muragl (GR)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      9.86,
+      46.49,
+      9.94,
+      46.54
+    ],
+    "center": [
+      46.515,
+      9.895
+    ],
+    "zoom": 14,
+    "about": "Known as the fastest sled run in Switzerland: about 4.2 km, 718 m of drop and some 20–25 bends, between St. Moritz and Pontresina.",
+    "official": [
+      {
+        "label": "Tobogganing in St. Moritz (stmoritz.ch)",
+        "url": "https://stmoritz.ch/en/directory/sports/tobogganing"
+      }
+    ]
+  },
+  {
+    "id": "sled-fideris",
+    "name": "Fideriser Heuberge – Fideris (GR)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      9.7,
+      46.84,
+      9.82,
+      46.93
+    ],
+    "center": [
+      46.88,
+      9.76
+    ],
+    "zoom": 13,
+    "about": "About 12 km and 1,000 m of drop from the Heuberge down to the Prättigau valley: one of the longest sled runs in Switzerland.",
+    "official": [
+      {
+        "label": "Article: the most beautiful sled runs (Blick)",
+        "url": "https://www.blick.ch/life/reisen/ch/skiferien/fuer-familien-romantiker-und-abenteurer-die-schoensten-schlittelpisten-der-schweiz-id6055141.html"
+      }
+    ]
+  },
+  {
+    "id": "sled-melchsee",
+    "name": "Melchsee-Frutt – Stöckalp (OW)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      8.22,
+      46.75,
+      8.33,
+      46.83
+    ],
+    "center": [
+      46.79,
+      8.27
+    ],
+    "zoom": 13,
+    "about": "About 8 km and ~1,000 m of drop: the longest sled run in Central Switzerland, with a sledging practice course at the top.",
+    "official": [
+      {
+        "label": "Best sled runs in Switzerland (freizeit.ch)",
+        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
+      }
+    ]
+  },
+  {
+    "id": "sled-uetliberg",
+    "name": "Uetliberg – Triemli, Zürich (ZH)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      8.46,
+      47.33,
+      8.52,
+      47.38
+    ],
+    "center": [
+      47.355,
+      8.49
+    ],
+    "zoom": 14,
+    "about": "About 3.1 km from Uetliberg to Triemli, quick to reach from Zürich. Only open when there is enough snow at low altitude.",
+    "official": [
+      {
+        "label": "Best sled runs in Switzerland (freizeit.ch)",
+        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
+      }
+    ]
+  },
+  {
+    "id": "sled-engelberg",
+    "name": "Gerschnialp – Engelberg (OW)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      8.37,
+      46.79,
+      8.44,
+      46.83
+    ],
+    "center": [
+      46.81,
+      8.41
+    ],
+    "zoom": 14,
+    "about": "Fast descent from Gerschnialp to Engelberg, also with torch-lit night sledging.",
+    "official": [
+      {
+        "label": "Best sled runs in Switzerland (freizeit.ch)",
+        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
+      }
+    ]
+  },
+  {
+    "id": "sled-saas",
+    "name": "Saas-Fee / Saastal (VS)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      7.86,
+      46.08,
+      7.97,
+      46.14
+    ],
+    "center": [
+      46.11,
+      7.92
+    ],
+    "zoom": 13,
+    "about": "Several well-prepared sled runs in Saas-Fee, Saas-Grund and Saas-Almagell.",
+    "official": [
+      {
+        "label": "Best sled runs in Switzerland (freizeit.ch)",
+        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
+      }
+    ]
+  },
+  {
+    "id": "sled-brambrueesch",
+    "name": "Brambrüesch – Chur (GR)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      9.47,
+      46.8,
+      9.55,
+      46.86
+    ],
+    "center": [
+      46.83,
+      9.51
+    ],
+    "zoom": 14,
+    "about": "Chur's own mountain: sled runs above the city, listed among the best runs for adventure-seekers.",
+    "official": [
+      {
+        "label": "Best sled runs in Switzerland (freizeit.ch)",
+        "url": "https://www.freizeit.ch/dossier/18845/die-besten-schlittelbahnen-der-schweiz"
+      }
+    ]
+  },
+  {
+    "id": "sled-feldis",
+    "name": "Feldis – Mutta / Domat-Ems (GR)",
+    "kind": "sled",
+    "country": "CH",
+    "bbox": [
+      9.4,
+      46.77,
+      9.5,
+      46.83
+    ],
+    "center": [
+      46.8,
+      9.45
+    ],
+    "zoom": 14,
+    "about": "Two runs of about 5 km each: Mutta–Feldis for the whole family, Feldis–Domat/Ems only for experienced sledgers.",
+    "official": [
+      {
+        "label": "Sledging in Switzerland for families (familienleben.ch)",
+        "url": "https://www.familienleben.ch/freizeit/hobbys/schlitteln-in-der-schweiz-2109"
+      }
+    ]
   }
 ]

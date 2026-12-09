@@ -654,7 +654,12 @@ async function start(force = false) {
   state.resort = resorts.find((r) => r.id === want) || resorts[0];
   store.set('snowview:resort', state.resort.id);
   const sel = $('#resortSel');
-  sel.innerHTML = resorts.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  const opt = (r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`;
+  sel.innerHTML = `<optgroup label="Ski resorts">${resorts.filter((r) => r.kind !== 'sled').map(opt).join('')}</optgroup>`
+    + `<optgroup label="🛷 Sled runs">${resorts.filter((r) => r.kind === 'sled').map(opt).join('')}</optgroup>`;
+  const isSled = state.resort.kind === 'sled';
+  if (isSled) { state.showSled = true; $('#sledLayer').checked = true; document.querySelector('details.sleds').open = true; }
+  $('#sledAbout').hidden = !state.resort.about; $('#sledAbout').textContent = state.resort.about || '';
   sel.value = state.resort.id;
   $('#officialList').innerHTML = (state.resort.official || []).map((o) => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.label)}</a></li>`).join('')
     || '<li class="small muted">No link for this resort yet.</li>';
@@ -684,7 +689,7 @@ async function start(force = false) {
   if (h && state.groups.has(h)) select(h, null, { fly: true });
   else { // enquadra todas as pistas da estação
     // usa a faixa de 3% a 97% dos pontos, para rotas longas nas pontas não afastarem o zoom
-    const pts = state.pistes.flatMap((p) => p.prof.map((q) => [q[2], q[3]]));
+    const pts = (state.resort.kind === 'sled' && state.sleds.length ? state.sleds : state.pistes).flatMap((p) => p.prof.map((q) => [q[2], q[3]]));
     const qt = (arr, f) => { const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(f * a.length))]; };
     const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
     if (state.resort.view) map.fitBounds(state.resort.view, { padding: [20, 20] });
