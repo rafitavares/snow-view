@@ -435,6 +435,32 @@
     ]
   },
   {
+    "id": "robella",
+    "name": "La Robella – Buttes (Val-de-Travers)",
+    "country": "CH",
+    "bbox": [
+      6.5,
+      46.852,
+      6.6,
+      46.9
+    ],
+    "center": [
+      46.872,
+      6.552
+    ],
+    "zoom": 14,
+    "official": [
+      {
+        "label": "Official La Robella piste map (PDF)",
+        "url": "https://www.robella.ch/pdf/robella-plan-station-hiver.pdf"
+      },
+      {
+        "label": "Official La Robella website",
+        "url": "https://www.robella.ch/ski-snowboard/"
+      }
+    ]
+  },
+  {
     "id": "sled-preda",
     "name": "Preda–Bergün (GR)",
     "kind": "sled",
