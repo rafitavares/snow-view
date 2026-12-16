@@ -167,10 +167,12 @@ function descents(p) {
     const ps = d.steps.flatMap((x) => x.ps), st = stats(d.prof, { minGain });
     const real = d.steps.filter((x) => x.d1 - x.d0 >= 50 || d.steps.length === 1);
     const hard = (real.length ? real : d.steps).reduce((a, b) => ((RANK[b.p.diff.key] || 0) > (RANK[a.p.diff.key] || 0) ? b : a)).p;
+    // em que pista ficam os 100 m mais inclinados
+    const steepOn = d.steps.find((x) => st.max100.at + 50 <= x.d1) || d.steps.at(-1);
     const ws = ps.map((x) => x.width).filter((x) => x != null), off = ps.some((x) => x.groom.groomed === false || x.diff.key === 'yellow');
     const unreliable = ps.some((x) => x.unreliable);
     const snow = unreliable ? { score: null, reasons: ['Profile not reliable: one of the pistes is mapped as an irregular area.'] } : snowScore(st, ws.length ? Math.min(...ws) : null, !off);
-    return { ...d, ps, st, hard, off, unreliable, snow, lift: !!(d.from || d.to) };
+    return { ...d, ps, st, steepOn, hard, off, unreliable, snow, lift: !!(d.from || d.to) };
   });
   descCache.set(p, list);
   return list;
@@ -559,7 +561,7 @@ function fitView(gb, fly) {
 function renderPanel(g, p) {
   const full = current(p);
   // números do painel: da descida inteira ou só do trecho
-  const view = full ? { st: full.st, prof: full.prof, unreliable: full.unreliable, snow: full.snow, steps: full.steps } : p;
+  const view = full ? { st: full.st, prof: full.prof, unreliable: full.unreliable, snow: full.snow, steps: full.steps, me: full.p } : p;
   const st = view.st, d = p.diff, fav = state.favs.has(g.key);
   const n = notes(st, p.tags, full && full.steps.length > 1 ? full : null);
   const lab = secLabel(p);
@@ -605,7 +607,7 @@ function renderPanel(g, p) {
     </button>
     ${descentBox(p, full)}
     <div class="stats">
-      <div class="stat"><b>${fmt.km(st.L)}</b><small>length</small></div>
+      <div class="stat"><b>${fmt.km(st.L)}</b><small>${full && full.steps.length > 1 ? 'total length' : 'length'}</small></div>
       <div class="stat"><b>${Math.round(st.drop)} m</b><small>vertical drop</small></div>
       <div class="stat"><b>${Math.round(st.zStart)}→${Math.round(st.zEnd)}</b><small>altitude (m)</small></div>
       <div class="stat"><b>${fmt.pc(st.avg)}</b><small>average · ${fmt.dg(st.avg)}</small></div>
@@ -617,7 +619,7 @@ function renderPanel(g, p) {
     ${p.sled || full ? '' : conn}
     ${full ? '' : chips}
     ${p.sled ? sledBox(p) : snowBox(view)}
-    <h3>${full && full.steps.length > 1 ? 'Profile of the full descent' : 'Descent profile'}</h3>
+    ${full && full.steps.length > 1 ? sumHead(full) : '<h3>Descent profile</h3>'}
     <div class="chart"><svg id="chart" role="img" aria-label="Altitude profile coloured by slope"></svg></div>
     <div class="readout" id="readout">Move your finger along the chart to see each stretch on the map.</div>
     <h3>Share of the ${full && full.steps.length > 1 ? 'descent' : 'piste'} at each slope</h3>
@@ -649,6 +651,22 @@ function renderPanel(g, p) {
 }
 
 // De que teleférico se sai, por quais pistas se passa e em que teleférico se chega
+// deixa claro que o perfil é a soma das pistas: 30 + 29 + 23, com o comprimento de cada uma
+function sumParts(d) {
+  const out = [];
+  for (const x of d.steps) { // emendas curtas sem número entram na conta, mas não ganham selo
+    const l = x.d1 - x.d0, last = out.at(-1);
+    if (!x.no && l < 120) { out.links = (out.links || 0) + l; continue; }
+    if (last && last.x.no && last.x.no === x.no && last.x.p.diff === x.p.diff) last.l += l; else out.push({ x, l });
+  }
+  return out;
+}
+function sumHead(d) {
+  const ps = sumParts(d), rest = Math.round(ps.links || 0);
+  if (ps.length < 2) return '<h3>Profile of the full descent</h3>';
+  return `<h3>Terrain profile: all pistes added together</h3>
+    <div class="sum">${ps.map(({ x, l }) => `<span class="${d.steps.some((y) => y.p === d.p && y.no === x.no && y.p.diff === x.p.diff) ? 'me' : ''}">${badge(x.no, x.p.diff)}<small>${fmt.km(l)}</small></span>`).join('<i>+</i>')}${rest >= 20 ? `<i>+</i><span><small>links<br>${fmt.km(rest)}</small></span>` : ''}<i>=</i><span><b>${fmt.km(d.st.L)}</b><small>total</small></span></div>`;
+}
 function descentBox(p, d) {
   const list = descents(p); if (!list.length) return '';
   const alone = !list[0].lift, me = list[0].p;
@@ -661,7 +679,9 @@ function descentBox(p, d) {
     : `<li class="lift none"><span class="ic">${top ? '🥾' : '🚌'}</span><span><b>${top ? 'No lift at the top' : 'No lift at the bottom'}</b><small>${top ? 'reached on foot or by other transport' : 'you need to walk or take other transport'}</small></span></li>`;
   const rows = d.steps.filter((x) => x.d1 - x.d0 >= 30 || x.p === me).map((x) => `<li><button data-k="${esc(x.p.key)}" data-id="${x.p.id}" class="${x.p === me ? 'on' : ''}">${badge(x.no, x.p.diff)}<span><b>${esc(x.p.name || (x.no ? 'Piste ' + x.no : x.p.tags.highway ? 'Link road' : 'Unnumbered link'))}</b><small>${fmt.km(x.d1 - x.d0)} · ${Math.round(d.st.at(x.d0))}→${Math.round(d.st.at(x.d1))} m</small></span></button></li>`).join('');
   const others = list.map((x, i) => [x, i]).filter(([x]) => x !== d);
-  return `${mode}<ol class="route">${end(d.from, true)}${rows}${end(d.to, false)}</ol>
+  const np = sumParts(d).length;
+  const sum = np > 1 ? `<p class="sumnote">Map, numbers and profile below show <b>${np} pistes added together</b>, from lift to lift: ${chainBadges(d)}</p>` : '';
+  return `${mode}${sum}<ol class="route">${end(d.from, true)}${rows}${end(d.to, false)}</ol>
     ${others.length ? `<details class="alts"><summary>Other ways down through here (${others.length})</summary><ul>${others.map(([x, i]) => `<li><button data-v="${i}">${chainBadges(x)}<small>${fmt.km(x.st.L)} · max. ${fmt.pc(x.st.max100.pct)}${x.from ? ` · from ${esc(liftLabel(x.from))}` : ''}${x.to ? ` · to ${esc(liftLabel(x.to))}` : ''}</small></button></li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -669,7 +689,7 @@ function drawChart(p) {
   const svg = $('#chart'), st = p.st;
   const paint = () => {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
-    const l = 40, r = 8, t = 8, b = 22;
+    const l = 40, r = 8, t = (p.steps || []).length > 1 ? 14 : 8, b = 22;
     const z0 = Math.floor((st.zBot - 10) / 50) * 50, z1 = Math.ceil((st.zTop + 10) / 50) * 50;
     const X = (d) => l + d / st.L * (W - l - r), Y = (z) => t + (z1 - z) / (z1 - z0) * (H - t - b);
     let s = '';
@@ -685,6 +705,8 @@ function drawChart(p) {
     for (const x of (p.steps || []).length > 1 ? p.steps : []) {
       const xa = X(x.d0), xb = X(x.d1), lab = x.no;
       if (x.d0 > 0) s += `<line x1="${xa}" x2="${xa}" y1="${t}" y2="${H - b}" stroke="#14202c" stroke-width="1" stroke-dasharray="3 3"/>`;
+      const me = x.p === p.me;
+      s += `<rect x="${xa}" y="${me ? 0 : 2}" width="${Math.max(1, xb - xa - 1)}" height="${me ? 7 : 4}" fill="${x.p.diff.color}" opacity="${me ? 1 : 0.55}"/>`;
       const w = 8 + lab.length * 7;
       if (lab && xb - xa > w + 4) s += `<rect x="${(xa + xb) / 2 - w / 2}" y="${H - b - 20}" width="${w}" height="16" rx="4" fill="${x.p.diff.color}" stroke="#fff"/><text x="${(xa + xb) / 2}" y="${H - b - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="${x.p.diff.key === 'yellow' ? '#3b2f00' : '#fff'}">${esc(lab)}</text>`;
     }

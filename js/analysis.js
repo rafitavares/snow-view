@@ -157,8 +157,9 @@ export function notes(st, tags, full = null) {
     else out.push({ kind: 'ok', text: `Within the ${diff.name.toLowerCase()} piste limit (up to ${diff.limit}%): the steepest 100 m stretch is ${pl(m100)}.` });
   }
   if (full) {
-    const h = full.hard, n = h.label ? `piste ${h.label}` : h.name || 'an unnumbered link';
-    out.push({ kind: ['black', 'yellow'].includes(h.diff.key) ? 'warn' : 'info', text: `Hardest part of this descent: ${n} (${h.diff.name.toLowerCase()}). Steepest 100 m: ${pc(m100)} (${dg(m100)}).` });
+    const h = full.hard, nm = (p, no) => (no ? `piste ${no}` : p.name || 'an unnumbered link'), x = full.steepOn;
+    const mixed = new Set(full.ps.map((p) => p.diff.key)).size > 1;
+    out.push({ kind: ['black', 'yellow'].includes(h.diff.key) ? 'warn' : 'info', text: `${mixed ? `Hardest colour on this descent: ${h.diff.name.toLowerCase()} (${nm(h, h.label)}). ` : ''}Steepest 100 m: ${pc(m100)} (${dg(m100)}), on ${nm(x.p, x.no)}.` });
     if (full.off) out.push({ kind: 'warn', text: 'Part of this descent is not groomed (freeride or off-piste).' });
   }
   if (diff.key === 'yellow') out.push({ kind: 'info', text: 'Yellow route: marked and protected against avalanches, but not groomed or swept at the end of the day like a piste. Natural snow; may have rocks and moguls.' });
