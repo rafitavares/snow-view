@@ -47,7 +47,7 @@ export const LIFT_TYPES = {
   cable_car: 'Cable car', gondola: 'Gondola', mixed_lift: 'Gondola + chairs',
   chair_lift: 'Chairlift', drag_lift: 'Drag lift (T-bar)', 't-bar': 'Drag lift (T-bar)',
   'j-bar': 'Drag lift', platter: 'Drag lift (button)', rope_tow: 'Rope tow',
-  magic_carpet: 'Magic carpet', zip_line: 'Zip line', goods: 'Goods',
+  magic_carpet: 'Magic carpet', funicular: 'Funicular', zip_line: 'Zip line', goods: 'Goods',
 };
 export const isDrag = (t) => ['drag_lift', 't-bar', 'j-bar', 'platter', 'rope_tow'].includes(t);
 
@@ -146,14 +146,20 @@ const pc = (x) => Math.round(x) + '%';
 const dg = (x) => deg(x).toLocaleString('en-GB', { maximumFractionDigits: 0 }) + '°';
 
 // Textos "o que esperar", em português
-export function notes(st, tags) {
-  const diff = difficultyOf(tags), groom = groomingOf(tags), out = [];
+// full: descida completa com várias pistas (a cor de cada uma é diferente: fala-se da mais difícil)
+export function notes(st, tags, full = null) {
+  const diff = full ? { key: 'mixed', limit: null } : difficultyOf(tags), groom = full ? {} : groomingOf(tags), out = [];
   const m100 = st.max100.pct, m50 = st.max50.pct;
   const pl = (x) => (Math.abs(x - (diff.limit ?? 0)) < 1.5 ? x.toLocaleString('en-GB', { maximumFractionDigits: 1 }) + '%' : pc(x));
   if (diff.limit != null) {
     if (m100 > diff.limit) out.push({ kind: 'warn', text: `There are ~100 m at ${pl(m100)} (${dg(m100)}), above the ${diff.limit}% limit for a ${diff.name.toLowerCase()} piste. The Swiss standard allows short stretches like this; treat it as a harder section.` });
     else if (m50 > diff.limit) out.push({ kind: 'warn', text: `A short stretch (~50 m) reaches ${pl(m50)} (${dg(m50)}), above the ${diff.limit}% limit for this colour. The rest is within the standard.` });
     else out.push({ kind: 'ok', text: `Within the ${diff.name.toLowerCase()} piste limit (up to ${diff.limit}%): the steepest 100 m stretch is ${pl(m100)}.` });
+  }
+  if (full) {
+    const h = full.hard, n = h.label ? `piste ${h.label}` : h.name || 'an unnumbered link';
+    out.push({ kind: ['black', 'yellow'].includes(h.diff.key) ? 'warn' : 'info', text: `Hardest part of this descent: ${n} (${h.diff.name.toLowerCase()}). Steepest 100 m: ${pc(m100)} (${dg(m100)}).` });
+    if (full.off) out.push({ kind: 'warn', text: 'Part of this descent is not groomed (freeride or off-piste).' });
   }
   if (diff.key === 'yellow') out.push({ kind: 'info', text: 'Yellow route: marked and protected against avalanches, but not groomed or swept at the end of the day like a piste. Natural snow; may have rocks and moguls.' });
   for (const r of st.steep.slice(0, 3)) out.push({ kind: 'warn', text: `Steep stretch of ${km(r.d1 - r.d0)} at ${pc(r.g)} (${dg(r.g)}), ${km(r.d0)}–${km(r.d1)} from the top.` });

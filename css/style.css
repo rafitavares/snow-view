@@ -200,3 +200,32 @@ details.explain td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-
 .rpop li button:hover,.rpop li button:focus-visible{background:#eef3f7}
 .rpop li button.cur{font-weight:700;background:#e3ecf4}
 @media (max-width:640px){.rbtn{max-width:40vw;font-size:14px}}
+
+/* descida completa: teleférico → pistas → teleférico */
+.chain{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px}
+.chain i{font-style:normal;color:var(--mute);font-weight:700}
+.mode{display:flex;background:var(--bg);border-radius:10px;padding:3px;margin:0 0 10px}
+.mode button{flex:1;border:0;background:none;min-height:38px;border-radius:8px;font-weight:600;color:var(--mute)}
+.mode button.on{background:var(--ink);color:#fff}
+.route{list-style:none;margin:0 0 8px;padding:0}
+.route li{position:relative}
+.route li>button,.route li.lift{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;text-align:left;border-radius:8px}
+.route li>button:hover{background:var(--bg)}
+.route li>button.on{background:var(--bg);box-shadow:inset 0 0 0 2px var(--ink)}
+.route .badge,.route .ic{flex:none;width:44px;min-width:44px}
+.route .ic{font-size:20px;text-align:center}
+.route small{display:block;color:var(--mute);font-size:13px}
+.route li.lift b{color:#0b7a75}
+.route li.lift.none b{color:var(--mute)}
+.alts{margin:0 0 12px}
+.alts summary{font-weight:600;cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--accent)}
+.alts ul:not(.sections){list-style:none;margin:0;padding:0}
+.alts ul:not(.sections) li button{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 4px;min-height:44px}
+.alts small{display:block;color:var(--mute);font-size:13px;margin-top:3px}
+
+/* raquetes de neve */
+.badge.trail{background:#d6247f}
+.trails[open]{max-height:70vh;overflow:auto}
+#trailList{list-style:none;margin:6px 0 0;padding:0;max-width:290px}
+#trailList button{width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 0;min-height:44px}
+.ext,.notes a{color:var(--accent);font-weight:600}

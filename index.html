@@ -39,7 +39,7 @@
     </div>
     <div class="fsec"><b>Maximum slope</b> <output id="slopeOut">no limit</output>
       <input type="range" id="slope" min="10" max="50" step="1" value="50" aria-label="Maximum slope over 100 m stretches">
-      <p class="small muted">Uses the steepest 100 m stretch of each piste, not its colour, so a blue run with a steep pitch is filtered out too.</p>
+      <p class="small muted">Uses the steepest 100 m stretch of each piste, not its colour, so a blue run with a steep pitch is filtered out too. Pistes you still need to reach a lift stay on the map as thin dotted lines.</p>
     </div>
     <div class="fsec">
       <label class="snowtoggle"><input type="checkbox" id="snowOnly"> <b>Best for snowboarding only</b></label>
@@ -47,13 +47,19 @@
     </div>
     <p id="fsummary" class="small"></p>
     <button id="fclear" class="link">Clear filters</button>
-    <div class="fsec"><b>Top 10 for snowboarding here</b><ol id="snowTop"></ol></div>
+    <div class="fsec"><b>Top 10 for snowboarding here</b><p class="small muted">Full descents, from lift to lift.</p><ol id="snowTop"></ol></div>
   </details>
   <details class="layers sleds"><summary>🛷 Sledging<span id="sledCount" class="fbadge" hidden></span></summary>
     <p id="sledAbout" class="small" style="max-width:270px;margin:4px 0 8px" hidden></p>
     <label class="snowtoggle"><input type="checkbox" id="sledLayer"> <b>Show sled runs (Schlitten)</b></label>
     <p class="small muted" style="margin:4px 0 6px;max-width:270px">Toboggan runs mapped in OpenStreetMap, drawn in purple. Tap one for its length, drop and slope profile. Check opening times with the resort.</p>
     <ul id="sledList"></ul>
+  </details>
+  <details class="layers trails"><summary>🥾 Snowshoeing<span id="trailCount" class="fbadge" hidden></span></summary>
+    <label class="snowtoggle"><input type="checkbox" id="trailLayer"> <b>Show snowshoe trails</b></label>
+    <label id="wildRow"><input type="checkbox" id="wildLayer"> Wildlife quiet zones</label>
+    <p class="small muted" style="margin:4px 0 6px;max-width:270px">Winter trails for snowshoes, dashed in pink. Tap one for its length, climb, time and profile.</p>
+    <ul id="trailList"></ul>
   </details>
   <details class="layers official"><summary>Official map</summary>
     <p class="small muted" style="margin:4px 0 6px;max-width:260px">The resort's own piste map, for reference. Opens on its website.</p>

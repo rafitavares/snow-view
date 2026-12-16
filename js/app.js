@@ -1,5 +1,7 @@
 // Snow View — mapa interativo de pistas com perfil de inclinação.
 import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js';
+import { prepareTrails, TRAIL } from './snowshoe.js';
+import { buildNetwork, joinFuniculars } from './descents.js';
 import {
   SLOPE_CLASSES, slopeColor, deg, difficultyOf, groomingOf, pisteNumber, pisteName,
   stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD, UPHILL_COLOR, SLED } from './analysis.js';
@@ -30,8 +32,13 @@ const BASE_SETS = {
 let BASES = {};
 const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { crossOrigin: 'anonymous', maxNativeZoom: 17, maxZoom: 19, opacity: 0.55 });
 
+// zonas de tranquilidade da fauna: entrar fora dos caminhos permitidos é proibido por lei (multa)
+const WILD = L.tileLayer(WMTS('ch.bafu.wrz-wildruhezonen_portal', 'png'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, opacity: 0.6, attribution: 'wildlife zones © FOEN' });
+
 const state = {
+  trails: [], showTrails: store.get('snowview:trails', false), showWild: store.get('snowview:wild', true),
   resort: null, pistes: [], groups: new Map(), lifts: [],
+  net: null, full: store.get('snowview:full', true),
   color: store.get('snowview:color', 'difficulty'),
   favs: new Set(), sel: null, onlyFav: false, sleds: [], showSled: store.get('snowview:sled', false),
   filt: store.get('snowview:filters', { diffs: ['blue', 'red', 'black', 'yellow'], maxSlope: 50, snowOnly: false }),
@@ -44,7 +51,7 @@ const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
 const renderer = L.canvas({ tolerance: coarse ? 16 : 10 });
 const layers = {
   areas: L.layerGroup().addTo(map), gold: L.layerGroup().addTo(map), pistes: L.layerGroup().addTo(map),
-  lifts: L.layerGroup().addTo(map), sel: L.layerGroup().addTo(map), labels: L.layerGroup().addTo(map),
+  trails: L.layerGroup().addTo(map), lifts: L.layerGroup().addTo(map), sel: L.layerGroup().addTo(map), labels: L.layerGroup().addTo(map),
 };
 let base = store.get('snowview:base', 'winter');
 let cursor = null;
@@ -76,7 +83,7 @@ function prepare(data) {
   const raw = data.pistes.map((p) => {
     const sled = p.tags['piste:type'] === 'sled';
     const num = sled ? null : pisteNumber(p.tags);
-    return { ...p, ids: [p.id], num, sled, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags),
+    return { ...p, ids: [p.id], nodes: p.geom, num, sled, name: pisteName(p.tags), diff: difficultyOf(p.tags), groom: groomingOf(p.tags),
       key: sled ? 's' + p.id : num ? 'n' + num.main : 'w' + p.id };
   });
   const all = mergeFragments(raw).map((p) => ({ ...p, st: stats(p.prof, { minGain }) }));
@@ -142,8 +149,46 @@ function prepare(data) {
     const byLen = [...g.ways].sort((a, b) => ((b.label === g.num) - (a.label === g.num)) || (b.area - a.area) || (b.st.L - a.st.L));
     g.name = byLen.find((w) => w.name)?.name || (g.num ? `Piste ${g.num}` : 'Unnumbered piste');
   }
-  state.lifts = data.lifts;
+  // funiculares entram como teleféricos (no OpenStreetMap são ferrovias)
+  state.lifts = data.lifts.concat(joinFuniculars(data.funiculars || []).map((f) => ({ ...f, tags: { ...f.tags, aerialway: 'funicular' } })));
+  state.net = buildNetwork(state.pistes, state.lifts, data.stations || []);
+  state.trails = prepareTrails(data.snowshoe || []);
+  descCache.clear();
 }
+
+// ---------- descidas completas (de teleférico a teleférico) ----------
+const descCache = new Map();
+const RANK = { blue: 1, unknown: 1, red: 2, black: 3, yellow: 4 };
+function descents(p) {
+  if (p.sled || !state.net) return [];
+  if (descCache.has(p)) return descCache.get(p);
+  const minGain = state.dem !== 'swisstopo' ? 2 : 1;
+  const list = state.net.descentsOf(p).map((d) => {
+    const ps = d.steps.flatMap((x) => x.ps), st = stats(d.prof, { minGain });
+    const real = d.steps.filter((x) => x.d1 - x.d0 >= 50 || d.steps.length === 1);
+    const hard = (real.length ? real : d.steps).reduce((a, b) => ((RANK[b.p.diff.key] || 0) > (RANK[a.p.diff.key] || 0) ? b : a)).p;
+    const ws = ps.map((x) => x.width).filter((x) => x != null), off = ps.some((x) => x.groom.groomed === false || x.diff.key === 'yellow');
+    const unreliable = ps.some((x) => x.unreliable);
+    const snow = unreliable ? { score: null, reasons: ['Profile not reliable: one of the pistes is mapped as an irregular area.'] } : snowScore(st, ws.length ? Math.min(...ws) : null, !off);
+    return { ...d, ps, st, hard, off, unreliable, snow, lift: !!(d.from || d.to) };
+  });
+  descCache.set(p, list);
+  return list;
+}
+const best = (p) => descents(p)[0] || null;
+// "10 › 11 › 30" com as cores de cada pista
+const chainBadges = (d, extra = '') => {
+  const out = [];
+  for (const x of d.steps) {
+    if (!x.no && x.d1 - x.d0 < 120 && d.steps.length > 1) continue;
+    const prev = out.at(-1);
+    if (prev && prev.no && prev.no === x.no && prev.p.diff === x.p.diff) continue;
+    out.push(x);
+  }
+  return `<span class="chain">${out.map((x) => badge(x.no, x.p.diff, extra)).join('<i>›</i>')}</span>`;
+};
+const liftLabel = (x) => x.name || LIFT_TYPES[x.kind] || 'Lift';
+const liftIcon = (x) => (x.kind === 'funicular' ? '🚞' : '🚡');
 
 // O OpenStreetMap costuma dividir uma mesma pista em vários pedaços seguidos.
 // Junta os pedaços do mesmo trecho (mesmo número, ou mesmo nome e cor quando não há número)
@@ -171,7 +216,7 @@ function mergeFragments(list) {
         const bp = b.prof.map((q) => [q[0] + off, q[1], q[2], q[3]]);
         if (gap < 3) bp.shift();
         const prof = a.prof.concat(bp);
-        const c = { ...a, ids: a.ids.concat(b.ids), prof, geom: prof.map((q) => [q[2], q[3]]),
+        const c = { ...a, ids: a.ids.concat(b.ids), nodes: a.nodes.concat(b.nodes), prof, geom: prof.map((q) => [q[2], q[3]]),
           tags: { ...b.tags, ...a.tags }, name: a.name || b.name };
         pieces = pieces.filter((_, k) => k !== i && k !== j).concat(c);
         merged = true; break outer;
@@ -265,6 +310,15 @@ const visible = (p) => {
   return true;
 };
 
+// Com filtro ligado, uma pista visível não fica solta no meio da montanha: as pistas escondidas que a
+// ligam ao teleférico continuam no mapa, apagadas.
+function connectors() {
+  const out = new Set();
+  if (!filtersActive() && !state.onlyFav) return out;
+  for (const p of state.pistes) if (visible(p)) for (const q of best(p)?.ps || []) if (!visible(q)) out.add(q);
+  return out;
+}
+
 function drawSlope(p, layer, weight, opts = {}) {
   for (const s of p.st.segs) {
     const ll = profLatLngs(p, s.d0, s.d1);
@@ -289,6 +343,11 @@ function draw() {
   for (const k of ['areas', 'gold', 'pistes', 'labels']) layers[k].clearLayers();
   const z = map.getZoom();
   const hits = [];
+  for (const p of connectors()) {
+    const click = (e) => { L.DomEvent.stop(e); select(p.key, p.id); };
+    L.polyline(profLatLngs(p), { renderer, color: '#fff', weight: 5, opacity: 0.7, interactive: false }).addTo(layers.pistes);
+    L.polyline(profLatLngs(p), { renderer, color: p.diff.color, weight: 2.5, opacity: 0.5, dashArray: '2 5' }).on('click', click).addTo(layers.pistes);
+  }
   for (const p of state.showSled ? state.pistes.concat(state.sleds) : state.pistes) {
     if (!visible(p)) continue;
     const click = (e) => { L.DomEvent.stop(e); select(p.key, p.id); };
@@ -358,9 +417,21 @@ function draw() {
       }).on('click', () => select(g.key)).addTo(layers.labels);
     }
   }
+  drawTrails();
   drawSelection();
   legend();
   filterSummary();
+}
+
+function drawTrails() {
+  layers.trails.clearLayers();
+  if (!state.showTrails) return;
+  for (const t of state.trails) {
+    const ll = profLatLngs(t), click = (e) => { L.DomEvent.stop(e); selectTrail(t.id); };
+    L.polyline(ll, { renderer, color: '#fff', weight: 6, opacity: 0.85, interactive: false }).addTo(layers.trails);
+    L.polyline(ll, { renderer, color: TRAIL.color, weight: 3, dashArray: '9 5' }).addTo(layers.trails);
+    L.polyline(ll, { renderer, color: '#000', opacity: 0, weight: coarse ? 22 : 14 }).bindTooltip(esc(t.name), { sticky: true, className: 'lift' }).on('click', click).addTo(layers.trails);
+  }
 }
 
 function drawLifts() {
@@ -380,13 +451,55 @@ function drawLifts() {
 function drawSelection() {
   layers.sel.clearLayers();
   if (!state.sel) return;
+  if (state.sel.trail) {
+    const t = state.trails.find((x) => x.id === state.sel.trail); if (!t) return;
+    L.polyline(profLatLngs(t), { renderer, color: '#14202c', weight: 11, opacity: 0.85, interactive: false }).addTo(layers.sel);
+    drawSlope(t, layers.sel, 6.5);
+    dot(t.prof[0], true, 'Start'); if (!t.loop) dot(t.prof.at(-1), false, 'End');
+    return;
+  }
   const g = state.groups.get(state.sel.key); if (!g) return;
-  // a pista inteira (todos os trechos com o mesmo número) em destaque
+  const p = g.ways.find((w) => w.id === state.sel.id) || g.main;
+  const d = current(p);
+  if (d) drawDescent(p, d); else drawSection(g, p);
+}
+const dot = (q, top, txt) => L.circleMarker([q[2], q[3]], { renderer, radius: 6, color: top ? '#14202c' : '#fff', weight: 2, fillColor: top ? '#fff' : '#14202c', fillOpacity: 1 }).bindTooltip(txt).addTo(layers.sel);
+const numMark = (q, p, on, click, no = null) => {
+  const lab = no ?? secLabel(p), wd = on ? (lab ? 14 + lab.length * 8 : 20) : (lab ? 10 + lab.length * 7 : 16), h = on ? 20 : 16;
+  const m = L.marker([q[2], q[3]], {
+    icon: L.divIcon({ className: '', html: `<div class="pnum sec ${on ? 'on' : ''} ${lab ? '' : 'nn'} ${p.diff.key === 'yellow' ? 'yellow' : ''}" style="${lab ? 'background' : 'border-color'}:${p.diff.color};width:${wd}px">${esc(lab)}</div>`, iconSize: [wd, h], iconAnchor: [wd / 2, h / 2] }),
+    keyboard: false, interactive: !!click, zIndexOffset: on ? 600 : 500,
+  });
+  if (click) m.on('click', click);
+  return m.addTo(layers.sel);
+};
+
+// a descida completa: todas as pistas em destaque, a tocada com contorno mais forte, e os dois teleféricos
+function drawDescent(p, d) {
+  for (const x of [d.from, d.to]) if (x) {
+    L.polyline(x.l.geom, { renderer, color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(layers.sel);
+    L.polyline(x.l.geom, { renderer, color: '#0b7a75', weight: 4.5, interactive: false }).addTo(layers.sel);
+  }
+  const c = { prof: d.prof, st: d.st, unreliable: d.unreliable };
+  L.polyline(profLatLngs(c), { renderer, color: '#14202c', weight: 10, opacity: 0.75, interactive: false }).addTo(layers.sel);
+  const own = d.own;
+  if (own && own.d1 - own.d0 < d.st.L * 0.95) L.polyline(profLatLngs(c, own.d0, own.d1), { renderer, color: '#14202c', weight: 14, opacity: 0.9, interactive: false }).addTo(layers.sel);
+  drawSlope(c, layers.sel, 6.5);
+  drawRises(c, layers.sel, 7);
+  for (const x of d.steps) {
+    if (x.p !== d.p && x.d1 - x.d0 < 80) continue;
+    const m = (x.d0 + x.d1) / 2, q = d.prof.reduce((a, b) => (Math.abs(b[0] - m) < Math.abs(a[0] - m) ? b : a));
+    numMark(q, x.p, x.p === d.p, x.p === d.p ? null : () => select(x.p.key, x.p.id), x.p === d.p ? null : x.no);
+  }
+  dot(d.prof[0], true, d.from ? 'Start: ' + esc(liftLabel(d.from)) : 'Top');
+  dot(d.prof.at(-1), false, d.to ? 'End: ' + esc(liftLabel(d.to)) : 'Bottom');
+}
+
+// só o trecho tocado; os outros trechos do mesmo número ficam tracejados
+function drawSection(g, p) {
   for (const w of g.ways) {
     if (w.area) L.polygon(w.geom, { renderer, color: '#14202c', weight: 2, fill: true, fillColor: w.diff.color, fillOpacity: 0.28, interactive: false }).addTo(layers.sel);
   }
-  // os outros trechos da mesma pista: mais finos e tracejados, cada um com o seu rótulo
-  const p = g.ways.find((w) => w.id === state.sel.id) || g.main;
   for (const w of g.ways) {
     if (w === p || (w.area && g.ways.some((o) => !o.area))) continue;
     const ll = profLatLngs(w);
@@ -395,23 +508,19 @@ function drawSelection() {
   }
   for (const w of g.ways) {
     if (w === p || w.area || w.st.L < 80) continue;
-    const mid = w.prof[Math.floor(w.prof.length / 2)], lab = secLabel(w), wd = lab ? 10 + lab.length * 7 : 16;
-    L.marker([mid[2], mid[3]], {
-      icon: L.divIcon({ className: '', html: lab ? `<div class="pnum sec" style="background:${w.diff.color};width:${wd}px">${esc(lab)}</div>` : `<div class="pnum sec nn" style="border-color:${w.diff.color};width:${wd}px"></div>`, iconSize: [wd, 16], iconAnchor: [wd / 2, 8] }),
-      keyboard: false, zIndexOffset: 500,
-    }).on('click', () => select(g.key, w.id)).addTo(layers.sel);
+    numMark(w.prof[Math.floor(w.prof.length / 2)], w, false, () => select(g.key, w.id));
   }
   L.polyline(profLatLngs(p), { renderer, color: '#14202c', weight: 11, opacity: 0.85, interactive: false }).addTo(layers.sel);
   drawSlope(p, layers.sel, 6.5);
   drawRises(p, layers.sel, 7);
-  const a = p.prof[0], b = p.prof.at(-1);
-  L.circleMarker([a[2], a[3]], { renderer, radius: 6, color: '#14202c', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Top').addTo(layers.sel);
-  L.circleMarker([b[2], b[3]], { renderer, radius: 6, color: '#fff', weight: 2, fillColor: '#14202c', fillOpacity: 1 }).bindTooltip('Bottom').addTo(layers.sel);
-  const mid = p.prof[Math.floor(p.prof.length / 2)], lab = secLabel(p), wd = lab ? 14 + lab.length * 8 : 20;
-  L.marker([mid[2], mid[3]], {
-    icon: L.divIcon({ className: '', html: lab ? `<div class="pnum sec on" style="background:${p.diff.color};width:${wd}px">${esc(lab)}</div>` : `<div class="pnum sec on nn" style="border-color:${p.diff.color};width:${wd}px"></div>`, iconSize: [wd, 20], iconAnchor: [wd / 2, 10] }),
-    keyboard: false, interactive: false, zIndexOffset: 600,
-  }).addTo(layers.sel);
+  dot(p.prof[0], true, 'Top'); dot(p.prof.at(-1), false, 'Bottom');
+  numMark(p.prof[Math.floor(p.prof.length / 2)], p, true);
+}
+// descida em exibição para o trecho (nula quando a pessoa pediu só o trecho, ou é pista de trenó)
+function current(p) {
+  if (!state.full) return null;
+  const l = descents(p);
+  return l[state.sel?.v || 0] || l[0] || null;
 }
 
 function legend() {
@@ -420,6 +529,7 @@ function legend() {
     : [['#1f6fd1', 'Blue'], ['#d7262e', 'Red'], ['#151515', 'Black']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`)
       .concat('<span><i class="dash"></i>Yellow / freeride</span>', '<span><i style="background:#1d1d1d;height:2px"></i>Lift</span>');
   if (state.showSled && state.sleds.length) items.push(`<span><i style="background:${SLED.color}"></i>Sled run</span>`);
+  if (state.showTrails && state.trails.length) items.push(`<span><i style="background:repeating-linear-gradient(90deg,${TRAIL.color} 0 6px,transparent 6px 9px);height:4px"></i>Snowshoe trail</span>`);
   items.push('<span><i style="background:#000;height:6px;box-shadow:0 0 0 2px #fff,0 0 0 3px #c9d3dc"></i>Uphill</span>', '<span><i class="gold"></i>Favourite</span>');
   $('#legend').innerHTML = items.join('');
 }
@@ -428,18 +538,30 @@ function legend() {
 function select(key, id, opts = {}) {
   const g = state.groups.get(key); if (!g) return;
   const p = g.ways.find((w) => w.ids.includes(id)) || g.main;
-  state.sel = { key, id: p.id };
+  state.sel = { key, id: p.id, v: opts.v || 0 };
   if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
   drawSelection();
   renderPanel(g, p);
-  const gb = L.latLngBounds(g.ways.flatMap((w) => profLatLngs(w)));
-  if (opts.fly) map.flyToBounds(gb, { padding: [60, 60], maxZoom: 16, duration: 0.6 });
-  else if (!map.getBounds().contains(gb)) map.flyToBounds(gb, { padding: [60, 60], maxZoom: map.getZoom(), duration: 0.5 });
+  const cd = current(p);
+  const gb = L.latLngBounds(cd ? cd.prof.map((q) => [q[2], q[3]]) : g.ways.flatMap((w) => profLatLngs(w)));
+  fitView(gb, opts.fly);
+}
+
+// enquadra no pedaço do mapa que o painel não cobre
+function fitView(gb, fly) {
+  const size = map.getSize(), pr = $('#panel').getBoundingClientRect(), side = pr.width < size.x * 0.7;
+  const tl = L.point(40, 130), br = side ? L.point(size.x - pr.left + 30, 40) : L.point(40, Math.min(size.y - pr.top, size.y - 260) + 20);
+  const a = map.latLngToContainerPoint(gb.getNorthWest()), b = map.latLngToContainerPoint(gb.getSouthEast());
+  if (!fly && a.x >= tl.x - 20 && a.y >= tl.y - 20 && b.x <= size.x - br.x + 20 && b.y <= size.y - br.y + 20) return;
+  map.flyToBounds(gb, { paddingTopLeft: tl, paddingBottomRight: br, maxZoom: fly ? 16 : map.getZoom(), duration: 0.6 });
 }
 
 function renderPanel(g, p) {
-  const st = p.st, d = p.diff, fav = state.favs.has(g.key);
-  const n = notes(st, p.tags);
+  const full = current(p);
+  // números do painel: da descida inteira ou só do trecho
+  const view = full ? { st: full.st, prof: full.prof, unreliable: full.unreliable, snow: full.snow, steps: full.steps } : p;
+  const st = view.st, d = p.diff, fav = state.favs.has(g.key);
+  const n = notes(st, p.tags, full && full.steps.length > 1 ? full : null);
   const lab = secLabel(p);
   const sub = p.sled ? '' : lab ? (g.ways.length > 1 || lab !== g.num ? ` · section <b>${esc(lab)}</b>` : '') : ' · no number';
   const tagBadge = (c, t) => `<span class="tag"><i style="background:${c}"></i>${t}</span>`;
@@ -481,6 +603,7 @@ function renderPanel(g, p) {
       <svg viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 2.9 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>
       ${fav ? 'Favourite — gold outline on the map' : 'Add to favourites'}
     </button>
+    ${descentBox(p, full)}
     <div class="stats">
       <div class="stat"><b>${fmt.km(st.L)}</b><small>length</small></div>
       <div class="stat"><b>${Math.round(st.drop)} m</b><small>vertical drop</small></div>
@@ -489,18 +612,19 @@ function renderPanel(g, p) {
       <div class="stat"><b>${fmt.pc(st.max100.pct)}</b><small>max. 100 m · ${fmt.dg(st.max100.pct)}</small></div>
       <div class="stat"><b>${fmt.pc(st.max50.pct)}</b><small>max. 50 m · ${fmt.dg(st.max50.pct)}</small></div>
     </div>
-    ${p.unreliable ? '<ul class="notes"><li class="warn">Profile not reliable: this piste is mapped as a large, irregular area, and the centre line used for measuring does not follow the descent. Treat these numbers with caution.</li></ul>' : ''}
+    ${view.unreliable ? '<ul class="notes"><li class="warn">Profile not reliable: this piste is mapped as a large, irregular area, and the centre line used for measuring does not follow the descent. Treat these numbers with caution.</li></ul>' : ''}
     ${p.dropped ? `<ul class="notes"><li class="info">OpenStreetMap gives this stretch the number ${esc(p.dropped)}, but another piste in this area already uses ${esc(p.dropped)}. To avoid repeated numbers it is shown without a number here. Check the official piste map.</li></ul>` : ''}
-    ${p.sled ? '' : conn}
-    ${chips}
-    ${p.sled ? sledBox(p) : snowBox(p)}
-    <h3>Descent profile</h3>
+    ${p.sled || full ? '' : conn}
+    ${full ? '' : chips}
+    ${p.sled ? sledBox(p) : snowBox(view)}
+    <h3>${full && full.steps.length > 1 ? 'Profile of the full descent' : 'Descent profile'}</h3>
     <div class="chart"><svg id="chart" role="img" aria-label="Altitude profile coloured by slope"></svg></div>
     <div class="readout" id="readout">Move your finger along the chart to see each stretch on the map.</div>
-    <h3>Share of the piste at each slope</h3>
+    <h3>Share of the ${full && full.steps.length > 1 ? 'descent' : 'piste'} at each slope</h3>
     <div class="distbar">${st.dist.map((v, i) => v > 0 ? `<i title="${SLOPE_CLASSES[i].label}: ${Math.round(v / distTotal * 100)}%" style="width:${v / distTotal * 100}%;background:${SLOPE_CLASSES[i].color}"></i>` : '').join('')}</div>
     <div class="distlegend">${st.dist.map((v, i) => v / distTotal >= 0.02 ? `<span><i style="background:${SLOPE_CLASSES[i].color}"></i>${SLOPE_CLASSES[i].short}: ${Math.round(v / distTotal * 100)}%</span>` : '').join('')}</div>
     <ul class="notes">${n.map((x) => `<li class="${x.kind}">${esc(x.text)}</li>`).join('')}</ul>
+    ${full && secWays.length > 1 ? `<details class="alts"><summary>Sections of ${g.num ? 'piste ' + esc(g.num) : 'this piste'} (${secWays.length})</summary><ul class="sections">${secWays.map(secRow).join('')}</ul></details>` : ''}
     <details class="explain"><summary>How pistes are classified</summary>
       <table>
         <tr><td><span class="badge" style="background:#1f6fd1">Blue</span></td><td>Easy. Up to 25% slope, except for short stretches.</td></tr>
@@ -516,9 +640,29 @@ function renderPanel(g, p) {
     <p class="source">Route: OpenStreetMap (${p.area ? 'centre line of the piste area' : 'piste line'}). Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D (2 m), every 10 m' : 'EU-DEM 25 m via Open Topo Data, every 20 m (less precise than in Switzerland: uphills only from 2 m)'}; slope over 50 m stretches (20 m on short pistes). On a wide piste, your own line can change this by a few percentage points.</p>`;
   const panel = $('#panel'); panel.hidden = false;
   $('#favToggle').onclick = () => toggleFav(g.key);
+  for (const b of panel.querySelectorAll('.mode button')) b.onclick = () => { state.full = b.dataset.full === '1'; store.set('snowview:full', state.full); select(g.key, p.id, { v: state.sel.v }); };
+  for (const b of panel.querySelectorAll('[data-v]')) b.onclick = () => select(g.key, p.id, { v: +b.dataset.v });
+  for (const b of panel.querySelectorAll('.route [data-k]')) b.onclick = () => select(b.dataset.k, +b.dataset.id);
   for (const b of panel.querySelectorAll('.sections button')) b.onclick = () => select(g.key, +b.dataset.id);
   for (const b of panel.querySelectorAll('button.cx')) b.onclick = () => select(b.dataset.k, +b.dataset.id);
-  drawChart(p);
+  drawChart(view);
+}
+
+// De que teleférico se sai, por quais pistas se passa e em que teleférico se chega
+function descentBox(p, d) {
+  const list = descents(p); if (!list.length) return '';
+  const alone = !list[0].lift, me = list[0].p;
+  if (alone && list[0].steps.length < 2) return `<ul class="notes"><li class="info">No lift at either end and no piste linking it to one, as far as the map shows: you get here on foot or by other transport. That is why it is shown on its own.</li></ul>`;
+  const lab = secLabel(p) ? 'section ' + esc(secLabel(p)) : 'this section';
+  const mode = `<div class="mode" role="group" aria-label="What to show"><button data-full="1" class="${d ? 'on' : ''}" aria-pressed="${!!d}">Full descent</button><button data-full="0" class="${d ? '' : 'on'}" aria-pressed="${!d}">Only ${lab}</button></div>`;
+  if (!d) return mode;
+  const end = (x, top) => x
+    ? `<li class="lift"><span class="ic">${liftIcon(x)}</span><span><b>${esc(liftLabel(x))}</b><small>${top ? 'start: get off here' : 'end: get on here'}</small></span></li>`
+    : `<li class="lift none"><span class="ic">${top ? '🥾' : '🚌'}</span><span><b>${top ? 'No lift at the top' : 'No lift at the bottom'}</b><small>${top ? 'reached on foot or by other transport' : 'you need to walk or take other transport'}</small></span></li>`;
+  const rows = d.steps.filter((x) => x.d1 - x.d0 >= 30 || x.p === me).map((x) => `<li><button data-k="${esc(x.p.key)}" data-id="${x.p.id}" class="${x.p === me ? 'on' : ''}">${badge(x.no, x.p.diff)}<span><b>${esc(x.p.name || (x.no ? 'Piste ' + x.no : x.p.tags.highway ? 'Link road' : 'Unnumbered link'))}</b><small>${fmt.km(x.d1 - x.d0)} · ${Math.round(d.st.at(x.d0))}→${Math.round(d.st.at(x.d1))} m</small></span></button></li>`).join('');
+  const others = list.map((x, i) => [x, i]).filter(([x]) => x !== d);
+  return `${mode}<ol class="route">${end(d.from, true)}${rows}${end(d.to, false)}</ol>
+    ${others.length ? `<details class="alts"><summary>Other ways down through here (${others.length})</summary><ul>${others.map(([x, i]) => `<li><button data-v="${i}">${chainBadges(x)}<small>${fmt.km(x.st.L)} · max. ${fmt.pc(x.st.max100.pct)}${x.from ? ` · from ${esc(liftLabel(x.from))}` : ''}${x.to ? ` · to ${esc(liftLabel(x.to))}` : ''}</small></button></li>`).join('')}</ul></details>` : ''}`;
 }
 
 function drawChart(p) {
@@ -537,6 +681,13 @@ function drawChart(p) {
     for (const g of st.segs) s += `<polygon points="${X(g.d0)},${Y(z0)} ${X(g.d0)},${Y(st.at(g.d0))} ${X(g.d1)},${Y(st.at(g.d1))} ${X(g.d1)},${Y(z0)}" fill="${slopeColor(g.g)}"/>`;
     s += `<polyline points="${p.prof.map((q) => X(q[0]) + ',' + Y(q[1])).join(' ')}" fill="none" stroke="#14202c" stroke-width="1.5"/>`;
     for (const r of st.uphills) s += `<polygon points="${X(r.d0)},${Y(z0)} ${X(r.d0)},${Y(st.at(r.d0))} ${X(Math.max(r.d1, r.d0 + 10))},${Y(st.at(Math.max(r.d1, r.d0 + 10)))} ${X(Math.max(r.d1, r.d0 + 10))},${Y(z0)}" fill="#000"/>`;
+    // onde uma pista passa para a outra
+    for (const x of (p.steps || []).length > 1 ? p.steps : []) {
+      const xa = X(x.d0), xb = X(x.d1), lab = x.no;
+      if (x.d0 > 0) s += `<line x1="${xa}" x2="${xa}" y1="${t}" y2="${H - b}" stroke="#14202c" stroke-width="1" stroke-dasharray="3 3"/>`;
+      const w = 8 + lab.length * 7;
+      if (lab && xb - xa > w + 4) s += `<rect x="${(xa + xb) / 2 - w / 2}" y="${H - b - 20}" width="${w}" height="16" rx="4" fill="${x.p.diff.color}" stroke="#fff"/><text x="${(xa + xb) / 2}" y="${H - b - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="${x.p.diff.key === 'yellow' ? '#3b2f00' : '#fff'}">${esc(lab)}</text>`;
+    }
     s += `<line id="cx" y1="${t}" y2="${H - b}" stroke="#14202c" stroke-width="1" visibility="hidden"/>`;
     svg.innerHTML = s;
     const move = (e) => {
@@ -549,13 +700,68 @@ function drawChart(p) {
       cursor.setLatLng([q[2], q[3]]).setStyle({ fillColor: slopeColor(seg.g) });
       const up = st.uphills.find((r) => d >= r.d0 - 5 && d <= r.d1 + 5);
       const gtxt = up ? `<b>uphill</b> of ${up.gain.toLocaleString('en-GB', { maximumFractionDigits: 1 })} m` : `<b>${fmt.pc(seg.g)}</b> (${fmt.dg(Math.max(0, seg.g))})`;
-      $('#readout').innerHTML = `${fmt.km(d)} from the top · ${Math.round(st.at(d))} m · ${gtxt}`;
+      const on = (p.steps || []).length > 1 ? p.steps.find((x) => d <= x.d1) || p.steps.at(-1) : null;
+      $('#readout').innerHTML = `${on && on.no ? `piste <b>${esc(on.no)}</b> · ` : ''}${fmt.km(d)} from the ${p.trail ? 'start' : 'top'} · ${Math.round(st.at(d))} m · ${gtxt}`;
     };
     svg.onpointermove = move; svg.onpointerdown = move;
   };
   paint();
   new ResizeObserver(paint).observe(svg);
 }
+
+// ---------- raquetes de neve ----------
+function selectTrail(id, fly) {
+  const t = state.trails.find((x) => x.id === id); if (!t) return;
+  if (!state.showTrails) setTrails(true);
+  if (cursor) { map.removeLayer(cursor); cursor = null; }
+  state.sel = { trail: id };
+  history.replaceState(null, '', '#t' + id);
+  drawSelection(); renderTrail(t);
+  fitView(L.latLngBounds(profLatLngs(t)), fly);
+}
+// escala do Clube Alpino Suíço para raquete de neve
+const WT = { 1: 'easy', 2: 'moderate', 3: 'demanding', 4: 'difficult, alpine', 5: 'very difficult, alpine', 6: 'extremely difficult, alpine' };
+const trailDiff = (d) => { const m = d.match(/^WT(\d)/); return m ? `${d} · ${WT[m[1]]}` : d; };
+function renderTrail(t) {
+  const { st } = t, ch = t.src === 'swisstopo';
+  const stat = (v, l) => `<div class="stat"><b>${v}</b><small>${l}</small></div>`;
+  const steep = st.max100.pct;
+  $('#panelBody').innerHTML = `
+    <div class="p-head"><span class="badge trail">🥾</span><div class="p-title"><h2>${esc(t.name)}</h2><p>${t.target ? `to ${esc(t.target)}${t.targetAlt ? ` (${t.targetAlt} m)` : ''} · ` : ''}snowshoe trail${t.ref ? ' ' + esc(t.ref) : ''}</p></div></div>
+    <div class="tags">${t.diff ? `<span class="tag"><i style="background:${TRAIL.color}"></i>${esc(trailDiff(t.diff))}</span>` : ''}<span class="tag">${t.loop ? 'Loop' : 'One way'}</span></div>
+    <div class="stats">
+      ${stat(fmt.km(st.L), 'length')}${stat(Math.round(t.up) + ' m', t.official ? 'ascent (official)' : 'ascent')}${stat(Math.round(t.down) + ' m', t.official ? 'descent (official)' : 'descent')}
+      ${stat(t.time, t.timeOfficial ? 'time (official)' : 'time (estimate)')}${stat(Math.round(st.zTop) + ' m', 'highest point')}${stat(fmt.pc(steep), `steepest 100 m · ${fmt.dg(steep)}`)}
+    </div>
+    <h3>Elevation profile</h3>
+    <div class="chart"><svg id="chart" role="img" aria-label="Elevation profile coloured by steepness"></svg></div>
+    <div class="readout" id="readout">Move your finger along the chart to see each stretch on the map.</div>
+    <ul class="notes">
+      ${steep >= 53 ? `<li class="warn">Very steep stretch: ${fmt.dg(steep)} over 100 m. Avalanches mostly start on slopes above 30°.</li>` : ''}
+      <li class="warn">Snowshoe trails are not pistes: many are neither groomed nor protected from avalanches. Check the <a href="https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/" target="_blank" rel="noopener">avalanche bulletin</a> and whether the trail is open before you go.</li>
+      ${state.resort.country === 'CH' ? '<li class="info">Stay on the route inside wildlife quiet zones (shaded on the map when that layer is on).</li>' : ''}
+    </ul>
+    ${t.url ? `<p><a class="ext" href="${esc(t.url)}" target="_blank" rel="noopener">Full route description</a></p>` : ''}
+    <p class="source">Route: ${ch ? 'swisstopo / Swiss Alpine Club snowshoe routes' : 'OpenStreetMap'}. Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D' : 'EU-DEM 25 m via Open Topo Data'}.${t.timeOfficial ? '' : ' Time: 3 km/h on the flat, 300 m of climb or 500 m of descent per hour, without breaks.'}</p>`;
+  $('#panel').hidden = false; $('#panel').scrollTop = 0;
+  drawChart(t);
+}
+function setTrails(on) { state.showTrails = on; $('#trailLayer').checked = on; store.set('snowview:trails', on); syncWild(); draw(); }
+function syncWild() {
+  const on = state.showTrails && state.showWild && state.resort?.country === 'CH';
+  if (on) WILD.addTo(map); else map.removeLayer(WILD);
+}
+function renderTrails() {
+  const ls = state.trails.filter((t) => !t.part && t.st.L >= (t.named ? 300 : 800));
+  $('#trailCount').hidden = !ls.length; $('#trailCount').textContent = ls.length;
+  $('#wildRow').hidden = state.resort.country !== 'CH';
+  $('#trailList').innerHTML = ls.map((t) => `<li><button data-id="${esc(t.id)}">${esc(t.name)}<br><small class="muted">${fmt.km(t.st.L)} · ↑ ${Math.round(t.up)} m · ${esc(t.time)}${/^WT/.test(t.diff || '') ? ' · ' + esc(t.diff) : ''}</small></button></li>`).join('')
+    || '<li class="muted small">No snowshoe trails mapped in this area.</li>';
+  for (const b of document.querySelectorAll('#trailList button')) b.onclick = () => selectTrail(b.dataset.id, true);
+}
+$('#trailLayer').checked = state.showTrails; $('#wildLayer').checked = state.showWild;
+$('#trailLayer').onchange = (e) => setTrails(e.target.checked);
+$('#wildLayer').onchange = (e) => { state.showWild = e.target.checked; store.set('snowview:wild', state.showWild); syncWild(); };
 
 function sledBox(p) {
   const st = p.st;
@@ -594,18 +800,21 @@ function filterSummary() {
   const groups = new Set(vis.map((p) => p.key));
   const nSki = [...state.groups.keys()].filter((k) => !k.startsWith('s')).length;
   $('#fsummary').textContent = filtersActive() ? `Showing ${groups.size} pistes (${vis.length} sections) of ${nSki}.` : `${nSki} pistes on the map.`;
-  const b = $('#fbadge'); b.hidden = !filtersActive(); b.textContent = 'ativo';
+  const b = $('#fbadge'); b.hidden = !filtersActive(); b.textContent = 'on';
 }
 function renderSnowTop() {
-  const best = new Map();
-  for (const p of state.pistes) if (p.snow.score != null && (!best.has(p.key) || best.get(p.key).snow.score < p.snow.score)) best.set(p.key, p);
-  // prefere descidas de pelo menos 600 m; completa com as mais curtas se faltar
-  const all = [...best.values()].sort((a, b) => b.snow.score - a.snow.score || b.st.L - a.st.L);
-  const top = all.filter((p) => p.st.L >= 600).concat(all.filter((p) => p.st.L < 600)).slice(0, 10);
-  $('#snowTop').innerHTML = top.map((p) => { const g = state.groups.get(p.key);
-    return `<li><button data-k="${esc(p.key)}" data-id="${p.id}">${badge(secLabel(p), p.diff)}<span>${esc(g.name)}<br><small class="muted">${fmt.km(p.st.L)} · max. ${fmt.pc(p.st.max100.pct)}</small></span><span class="sc">${p.snow.score}</span></button></li>`; }).join('')
-    || '<li class="muted">No piste long enough.</li>';
-  for (const b of document.querySelectorAll('#snowTop button')) b.onclick = () => select(b.dataset.k, +b.dataset.id, { fly: true });
+  // cada descida completa uma vez só, com a melhor nota; precisa sair de um teleférico e chegar noutro
+  const seen = new Map();
+  for (const p of state.pistes) {
+    const d = best(p); if (!d || d.snow.score == null || !d.from || !d.to) continue;
+    const k = d.label.join('+');
+    if (!seen.has(k) || seen.get(k).d.snow.score < d.snow.score) seen.set(k, { d, p });
+  }
+  const all = [...seen.values()].sort((a, b) => b.d.snow.score - a.d.snow.score || b.d.st.L - a.d.st.L);
+  const top = all.filter((x) => x.d.st.L >= 600).concat(all.filter((x) => x.d.st.L < 600)).slice(0, 10);
+  $('#snowTop').innerHTML = top.map(({ d, p }) => `<li><button data-k="${esc(p.key)}" data-id="${p.id}"><span>${chainBadges(d)}<br><small class="muted">${esc(liftLabel(d.from))} → ${esc(liftLabel(d.to))}<br>${fmt.km(d.st.L)} · max. ${fmt.pc(d.st.max100.pct)}</small></span><span class="sc">${d.snow.score}</span></button></li>`).join('')
+    || '<li class="muted">No full descent long enough.</li>';
+  for (const b of document.querySelectorAll('#snowTop button')) b.onclick = () => { state.full = true; select(b.dataset.k, +b.dataset.id, { fly: true }); };
 }
 function syncFilterUI() {
   const f = state.filt;
@@ -626,7 +835,7 @@ function toggleFav(key) {
   state.favs.has(key) ? state.favs.delete(key) : state.favs.add(key);
   store.set(favKey(), [...state.favs]);
   draw(); renderFavs();
-  if (state.sel) { const g = state.groups.get(state.sel.key); renderPanel(g, g.ways.find((w) => w.id === state.sel.id) || g.main); }
+  if (state.sel?.key) { const g = state.groups.get(state.sel.key); renderPanel(g, g.ways.find((w) => w.id === state.sel.id) || g.main); }
 }
 function renderFavs() {
   $('#favCount').textContent = state.favs.size;
@@ -643,9 +852,10 @@ function search(q) {
   if (!q) { ul.hidden = true; return; }
   const hits = [...state.groups.values()].filter((g) => (g.num && g.num.startsWith(q)) || g.name.toLowerCase().includes(q) || g.ways.some((w) => (w.name || '').toLowerCase().includes(q)))
     .sort((a, b) => (+a.num || 999) - (+b.num || 999)).slice(0, 12);
-  ul.innerHTML = hits.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}">${badge(g.num, g.diff)}${esc(g.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nothing found.</li>';
+  const th = state.trails.filter((t) => t.name.toLowerCase().includes(q)).slice(0, 6);
+  ul.innerHTML = hits.length || th.length ? hits.map((g) => `<li><button data-k="${esc(g.key)}">${badge(g.num, g.diff)}${esc(g.name)}</button></li>`).join('') + th.map((t) => `<li><button data-t="${esc(t.id)}"><span class="badge trail">🥾</span>${esc(t.name)}</button></li>`).join('') : '<li class="muted" style="padding:10px">Nothing found.</li>';
   ul.hidden = false;
-  for (const b of ul.querySelectorAll('button')) b.onclick = () => { ul.hidden = true; $('#q').value = ''; select(b.dataset.k, null, { fly: true }); };
+  for (const b of ul.querySelectorAll('button')) b.onclick = () => { ul.hidden = true; $('#q').value = ''; if (b.dataset.t) selectTrail(b.dataset.t, true); else select(b.dataset.k, null, { fly: true }); };
 }
 
 // ---------- início ----------
@@ -714,9 +924,10 @@ async function start(force = false) {
     $('#retry').hidden = false; $('#retry').onclick = () => { $('#retry').hidden = true; start(true); };
     console.error(e); return;
   }
-  drawLifts(); draw(); renderFavs(); renderSnowTop(); renderSleds();
+  drawLifts(); draw(); renderFavs(); renderSnowTop(); renderSleds(); renderTrails(); syncWild();
   const h = location.hash.slice(1);
   if (h && state.groups.has(h)) select(h, null, { fly: true });
+  else if (h && state.trails.some((t) => 't' + t.id === h)) selectTrail(h.slice(1), true);
   else { // enquadra todas as pistas da estação
     // usa a faixa de 3% a 97% dos pontos, para rotas longas nas pontas não afastarem o zoom
     const pts = (state.resort.kind === 'sled' && state.sleds.length ? state.sleds : state.pistes).flatMap((p) => p.prof.map((q) => [q[2], q[3]]));
@@ -753,7 +964,7 @@ $('#close').onclick = closePanel;
 $('#grip').onclick = () => $('#panel').classList.toggle('full');
 map.on('click', () => { $('#results').hidden = true; });
 map.on('zoomend', () => draw());
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (state.groups.has(h)) select(h, null, { fly: true }); });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (state.groups.has(h)) select(h, null, { fly: true }); else if (h[0] === 't') selectTrail(h.slice(1), true); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
