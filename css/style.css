@@ -235,3 +235,4 @@ details.explain td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-
   /* painel aberto: o mapa que sobra fica livre para mostrar a descida */
   body:has(#panel:not([hidden])) .tools,body:has(#panel:not([hidden])) .legend{display:none}
 }
+.route .badge.nn{width:22px;min-width:22px;margin:0 11px}
