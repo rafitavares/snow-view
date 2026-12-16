@@ -2,7 +2,7 @@
 // Pistas e teleféricos: OpenStreetMap (API 0.6). Altitudes: swisstopo (swissALTI3D, API de perfil).
 // O resultado fica guardado no IndexedDB do aparelho; só é refeito quando você pede.
 
-import { isSnowshoe } from './snowshoe.js';
+import { isSnowshoe } from './snowshoe.js?v=20261216b';
 
 export const DATA_VERSION = 3;
 const OSM = 'https://api.openstreetmap.org/api/0.6/map.json';

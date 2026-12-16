@@ -80,6 +80,10 @@ Add an object to `resorts.json`:
 | Black | Difficult. Steeper than 40% |
 | Yellow | Freeride route (Abfahrtsroute): marked and protected against avalanches, but not groomed |
 
+## Releasing
+
+Scripts and styles carry a version (`?v=...`) in `index.html` and in the `import` lines of `js/*.js`. Change it everywhere when publishing, so browsers do not keep the old files.
+
 ## Structure
 
 ```
@@ -93,5 +97,5 @@ js/builder.js           data fetching (OpenStreetMap + swisstopo / Open Topo Dat
 tools/build-data.mjs    builds data/*.json (run by GitHub Actions)
 tools/test-descents.mjs checks the lift-to-lift rule on a simple example
 resorts.json            list of resorts
-sw.js                   offline support
+sw.js                   removes the offline copies kept by old versions
 ```

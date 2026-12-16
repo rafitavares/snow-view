@@ -1,10 +1,10 @@
 // Snow View — mapa interativo de pistas com perfil de inclinação.
-import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js';
-import { prepareTrails, TRAIL } from './snowshoe.js';
-import { buildNetwork, joinFuniculars } from './descents.js';
+import { buildResort, loadCached, saveCached, DATA_VERSION } from './builder.js?v=20261216b';
+import { prepareTrails, TRAIL } from './snowshoe.js?v=20261216b';
+import { buildNetwork, joinFuniculars } from './descents.js?v=20261216b';
 import {
   SLOPE_CLASSES, slopeColor, deg, difficultyOf, groomingOf, pisteNumber, pisteName,
-  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD, UPHILL_COLOR, SLED } from './analysis.js';
+  stats, notes, fmt, LIFT_TYPES, isDrag, snowScore, areaWidth, SNOW_GOOD, UPHILL_COLOR, SLED } from './analysis.js?v=20261216b';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -988,5 +988,6 @@ map.on('click', () => { $('#results').hidden = true; });
 map.on('zoomend', () => draw());
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (state.groups.has(h)) select(h, null, { fly: true }); else if (h[0] === 't') selectTrail(h.slice(1), true); });
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// só quem ainda tem o worker de uma versão antiga: atualiza para o que limpa tudo e se remove
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((rs) => { for (const r of rs) if (r.scope === new URL('./', location.href).href) r.update().catch(() => r.unregister()); }).catch(() => {});
 start();

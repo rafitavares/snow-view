@@ -1,5 +1,5 @@
 // Snow View — trilhas de raquete de neve: seleção, emenda dos pedaços, nome, dificuldade, subida e tempo.
-import { stats } from './analysis.js';
+import { stats } from './analysis.js?v=20261216b';
 
 export const TRAIL = { color: '#d6247f' };
 
