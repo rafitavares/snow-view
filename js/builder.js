@@ -96,19 +96,151 @@ async function pool(items, n, worker) {
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 
 // Uma consulta só, com pistas e teleféricos (mais leve para o OpenStreetMap)
-async function fromOverpass([w, s, e, n]) {
-  const q = `[out:json][timeout:60];(way["piste:type"="downhill"](${s},${w},${n},${e});way["piste:type"="sled"](${s},${w},${n},${e});way["aerialway"](${s},${w},${n},${e}););out body;>;out skel qt;`;
-  for (const url of OVERPASS) {
-    try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 70000);
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-      clearTimeout(t);
-      if (!r.ok) continue;
-      const j = await r.json();
-      if (j.elements && j.elements.length) return j.elements;
-    } catch { /* tenta o próximo servidor */ }
+const fromOverpass = ([w, s, e, n]) => overpass(`[out:json][timeout:60];(way["piste:type"="downhill"](${s},${w},${n},${e});way["piste:type"="sled"](${s},${w},${n},${e});way["aerialway"](${s},${w},${n},${e}););out body;>;out skel qt;`);
+async function overpass(q, emptyOk = false) {
+  for (let round = 0; round < (emptyOk ? 3 : 1); round++) {
+    if (round) await new Promise((r) => setTimeout(r, 15000 * round));
+    for (const url of OVERPASS) {
+      try {
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 70000);
+        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'snow-view (github.com/rafitavares/snow-view)' }, signal: ctl.signal });
+        if (!r.ok) { clearTimeout(t); continue; }
+        const j = await r.json(); clearTimeout(t);
+        if (j.elements && (j.elements.length || (emptyOk && !j.remark))) return j.elements;
+      } catch { /* tenta o próximo servidor */ }
+    }
   }
   return null;
+}
+
+// Perfil de altitude de uma linha (coordenadas métricas): [[distância, altitude, x, y], ...]
+async function fetchProfile(line, proj, dem) {
+  const L = polyLen(line);
+  if (dem !== 'swisstopo') {
+    const pts = resample(line, Math.max(2, Math.round(L / 20) + 1));
+    const zs = await otdElevations(dem, pts.map(proj.inv));
+    let d0 = 0;
+    return pts.map((q, i) => { if (i) d0 += dist(pts[i - 1], q); return [d0, zs[i], q[0], q[1]]; }).filter((q) => q[1] != null);
+  }
+  const nb = Math.min(1000, Math.max(20, Math.round(L / 8)));
+  const j = await retry(async () => {
+    const r = await fetch(`${PROFILE}?sr=2056&nb_points=${nb}&distinct_points=true`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'LineString', coordinates: line.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) }),
+    });
+    if (!r.ok) throw new Error('swisstopo ' + r.status);
+    return r.json();
+  });
+  return j.map((q) => [q.dist, q.alts.COMB ?? q.alts.DTM2, q.easting, q.northing]);
+}
+// Reamostra o perfil a cada "step" metros: [[distância, altitude, lat, lon], ...]
+function evenProfile(pr, proj, step) {
+  const Ltot = pr.at(-1)[0], pts = [];
+  let j = 0;
+  for (let d = 0; d <= Ltot + 1e-6; d += step) {
+    while (j < pr.length - 2 && pr[j + 1][0] < d) j++;
+    const f = Math.min(1, Math.max(0, (d - pr[j][0]) / ((pr[j + 1][0] - pr[j][0]) || 1)));
+    const lerp = (k) => pr[j][k] + (pr[j + 1][k] - pr[j][k]) * f;
+    const ll = proj.inv([lerp(2), lerp(3)]);
+    pts.push([+d.toFixed(1), +lerp(1).toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
+  }
+  if (Ltot - pts.at(-1)[0] > 2) {
+    const q = pr.at(-1), ll = proj.inv([q[2], q[3]]);
+    pts.push([+q[0].toFixed(1), +q[1].toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
+  }
+  return pts;
+}
+
+// Emenda pedaços soltos (pontas a menos de "tol" metros) em linhas contínuas, a mais longa primeiro
+function chainLines(segs, tol = 15) {
+  const left = segs.filter((s) => s.length > 1).map((s) => s.slice()), out = [];
+  while (left.length) {
+    let cur = left.shift(), grew = true;
+    while (grew) {
+      grew = false;
+      for (let i = 0; i < left.length; i++) {
+        const s = left[i], r = () => s.slice().reverse();
+        let m = null;
+        if (dist(cur.at(-1), s[0]) < tol) m = cur.concat(s.slice(1));
+        else if (dist(cur.at(-1), s.at(-1)) < tol) m = cur.concat(r().slice(1));
+        else if (dist(cur[0], s.at(-1)) < tol) m = s.concat(cur.slice(1));
+        else if (dist(cur[0], s[0]) < tol) m = r().concat(cur.slice(1));
+        if (m) { cur = m; left.splice(i, 1); grew = true; break; }
+      }
+    }
+    out.push(cur);
+  }
+  return out.sort((a, b) => polyLen(b) - polyLen(a));
+}
+
+// Rotas oficiais de raquete de neve (swisstopo / Clube Alpino Suíço), só na Suíça
+const SNOWSHOE_LAYER = 'ch.swisstopo-karto.schneeschuhrouten';
+async function swissSnowshoe([w, s, e, n]) {
+  const feats = new Map();
+  for (let offset = 0; offset < 2000; offset += 50) {
+    const q = new URLSearchParams({ geometryType: 'esriGeometryEnvelope', geometry: [w, s, e, n].join(','), sr: '4326', layers: 'all:' + SNOWSHOE_LAYER,
+      tolerance: '0', returnGeometry: 'true', geometryFormat: 'geojson', imageDisplay: '1000,1000,96', mapExtent: [w, s, e, n].join(','), lang: 'en', limit: '50', offset: String(offset) });
+    const j = await retry(async () => {
+      const r = await fetch('https://api3.geo.admin.ch/rest/services/api/MapServer/identify?' + q);
+      if (!r.ok) throw new Error('swisstopo identify ' + r.status);
+      return r.json();
+    }, 4);
+    for (const f of j.results || []) feats.set(f.featureId ?? f.id, f);
+    if ((j.results || []).length < 50) break;
+  }
+  return [...feats.values()];
+}
+
+// Trilhas de raquete de neve + o que falta nos teleféricos: funiculares e estações intermediárias
+export async function buildExtras(resort, onProgress = () => {}) {
+  const proj = projection(resort), dem = resort.dem || 'swisstopo', [w, s, e, n] = resort.bbox, bb = `(${s},${w},${n},${e})`;
+  onProgress({ stage: 'extras', done: 0, total: 1 });
+  const els = await overpass(`[out:json][timeout:60];(way["railway"="funicular"]${bb};node["aerialway"="station"]${bb};node["railway"="funicular"]${bb};
+    way["piste:type"~"hike|snowshoe"]${bb};relation["piste:type"~"hike|snowshoe"]${bb};relation["route"="snowshoe"]${bb};);out body;>;out skel qt;`, true);
+  if (!els) throw new Error('OpenStreetMap indisponível');
+  const nodes = {}, ways = {}, rels = [], stations = [];
+  for (const el of els) {
+    if (el.type === 'node') { nodes[el.id] = [el.lat, el.lon]; if (el.tags?.aerialway === 'station') stations.push([+el.lat.toFixed(6), +el.lon.toFixed(6)]); }
+    else if (el.type === 'way') ways[el.id] = { ...ways[el.id], ...el, tags: { ...ways[el.id]?.tags, ...el.tags } };
+    else if (el.type === 'relation') rels.push(el);
+  }
+  const ll = (wy) => (wy?.nodes || []).map((id) => nodes[id]).filter(Boolean);
+  const funiculars = Object.values(ways).filter((x) => x.tags.railway === 'funicular' && ll(x).length > 1)
+    .map((x) => ({ id: x.id, tags: x.tags, geom: ll(x).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]) }));
+
+  // --- trilhas ---
+  const trails = [];
+  if (dem === 'swisstopo') {
+    for (const f of await swissSnowshoe(resort.bbox)) {
+      const g = f.geometry; if (!g) continue;
+      const parts = (g.type === 'MultiLineString' ? g.coordinates : [g.coordinates]).map((c) => c.map(([x, y]) => proj.fwd([y, x])));
+      const t = f.properties || {}, tags = {};
+      for (const k of ['name', 'name_en', 'name_de', 'difficulty_en', 'difficulty_de', 'ascent_altitude', 'descent_altitude', 'ascent_time_label', 'descent_time_label', 'target_name', 'target_altitude', 'url_sac_en', 'url_sac_de', 'source_url', 'source_txt'])
+        if (t[k] != null && t[k] !== '') tags[k] = t[k];
+      trails.push({ id: 'ch-' + (f.featureId ?? f.id), src: 'swisstopo', tags, lines: chainLines(parts) });
+    }
+  }
+  const isHike = (t) => /hike|snowshoe/.test(t['piste:type'] || '') || t.route === 'snowshoe';
+  const used = new Set();
+  for (const r of rels) {
+    if (!isHike(r.tags || {})) continue;
+    const ms = (r.members || []).filter((m) => m.type === 'way' && ways[m.ref]);
+    const parts = ms.map((m) => { used.add(m.ref); return ll(ways[m.ref]).map(proj.fwd); });
+    if (parts.length) trails.push({ id: 'r' + r.id, src: 'osm', tags: r.tags, lines: chainLines(parts) });
+  }
+  for (const x of Object.values(ways)) if (isHike(x.tags) && !used.has(x.id)) trails.push({ id: 'w' + x.id, src: 'osm', tags: x.tags, lines: [ll(x).map(proj.fwd)] });
+
+  const snowshoe = []; let done = 0;
+  const jobs = trails.flatMap((t) => t.lines.filter((l) => l.length > 1 && polyLen(l) >= 50).map((line, i) => ({ t, line, i })));
+  await pool(jobs, dem === 'swisstopo' ? 4 : 1, async ({ t, line, i }) => {
+    try {
+      const pr = await fetchProfile(line, proj, dem);
+      if (pr.length > 1) snowshoe.push({ id: i ? `${t.id}.${i}` : t.id, src: t.src, tags: t.tags, prof: evenProfile(pr, proj, 20) });
+    } catch { /* trilha sem altitude: fica de fora */ }
+    onProgress({ stage: 'extras', done: ++done, total: jobs.length });
+  });
+  snowshoe.sort((a, b) => (a.id < b.id ? -1 : 1));
+  return { extrasBuilt: new Date().toISOString(), funiculars, stations, snowshoe };
 }
 
 export async function buildResort(resort, onProgress = () => {}) {
@@ -156,47 +288,12 @@ export async function buildResort(resort, onProgress = () => {}) {
   let done = 0;
   onProgress({ stage: 'profile', done, total: pistes.length });
   await pool(pistes, dem === 'swisstopo' ? 4 : 1, async (p) => {
-    const L = polyLen(p.lineLV);
-    if (dem !== 'swisstopo') {
-      try {
-        const pts = resample(p.lineLV, Math.max(2, Math.round(L / 20) + 1));
-        const zs = await otdElevations(dem, pts.map(proj.inv));
-        let d0 = 0;
-        p.prof = pts.map((q, i) => { if (i) d0 += dist(pts[i - 1], q); return [d0, zs[i], q[0], q[1]]; }).filter((q) => q[1] != null);
-      } catch (e) { p.prof = null; }
-      onProgress({ stage: 'profile', done: ++done, total: pistes.length });
-      return;
-    }
-    const nb = Math.min(1000, Math.max(20, Math.round(L / 8)));
-    try {
-      const j = await retry(async () => {
-        const r = await fetch(`${PROFILE}?sr=2056&nb_points=${nb}&distinct_points=true`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: 'LineString', coordinates: p.lineLV.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) }),
-        });
-        if (!r.ok) throw new Error('swisstopo ' + r.status);
-        return r.json();
-      });
-      p.prof = j.map((q) => [q.dist, q.alts.COMB ?? q.alts.DTM2, q.easting, q.northing]);
-    } catch (e) { p.prof = null; }
+    try { p.prof = await fetchProfile(p.lineLV, proj, dem); } catch { p.prof = null; }
     onProgress({ stage: 'profile', done: ++done, total: pistes.length });
   });
 
   const out = pistes.filter((p) => p.prof && p.prof.length > 1).map((p) => {
-    // perfil reamostrado a cada 10 m, com posição (lat/lon) de cada ponto
-    const pr = p.prof, Ltot = pr.at(-1)[0], step = 10, pts = [];
-    let j = 0;
-    for (let d = 0; d <= Ltot + 1e-6; d += step) {
-      while (j < pr.length - 2 && pr[j + 1][0] < d) j++;
-      const f = Math.min(1, Math.max(0, (d - pr[j][0]) / ((pr[j + 1][0] - pr[j][0]) || 1)));
-      const lerp = (k) => pr[j][k] + (pr[j + 1][k] - pr[j][k]) * f;
-      const ll = proj.inv([lerp(2), lerp(3)]);
-      pts.push([+d.toFixed(1), +lerp(1).toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
-    }
-    if (Ltot - pts.at(-1)[0] > 2) {
-      const q = pr.at(-1), ll = proj.inv([q[2], q[3]]);
-      pts.push([+q[0].toFixed(1), +q[1].toFixed(1), +ll[0].toFixed(6), +ll[1].toFixed(6)]);
-    }
+    const pts = evenProfile(p.prof, proj, 10);
     // sempre do topo para a base
     if (pts[0][1] < pts.at(-1)[1]) {
       const L = pts.at(-1)[0];
@@ -205,7 +302,9 @@ export async function buildResort(resort, onProgress = () => {}) {
     return { id: p.id, tags: p.tags, area: p.area, geom: p.geom, prof: pts };
   });
 
-  return { version: DATA_VERSION, resort: resort.id, dem, built: new Date().toISOString(), pistes: out, lifts };
+  let extras = {};
+  try { extras = await buildExtras(resort, onProgress); } catch (e) { console.warn('extras:', e.message); }
+  return { version: DATA_VERSION, resort: resort.id, dem, built: new Date().toISOString(), pistes: out, lifts, ...extras };
 }
 
 // --- cache no aparelho (IndexedDB) ---
