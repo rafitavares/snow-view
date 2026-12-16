@@ -54,7 +54,7 @@ function estimate(L, up, down) {
   const h = L / 3000, v = up / 300 + down / 500;
   return hm(Math.max(h, v) + Math.min(h, v) / 2);
 }
-const hours = (v) => { const m = String(v ?? '').match(/^0?(\d+):(\d+)/); return m ? `${m[1]}:${m[2]} h` : null; };
+const hours = (v) => { const m = String(v ?? '').match(/^(\d+):(\d+)/); return m ? +m[1] + m[2] / 60 : null; };
 
 export function prepareTrails(raw) {
   const ok = raw.filter((t) => t.prof.length > 1 && (t.src === 'swisstopo' || isSnowshoe(t.tags)));
@@ -77,13 +77,14 @@ export function prepareTrails(raw) {
     const loop = gap(prof[0], prof.at(-1)) < 120 && st.L > 500, [e0, e1] = t.ends || [];
     const auto = loop || (e0 && e0 === e1) ? (e0 || e1 ? `Around ${e0 || e1}` : null) : e0 && e1 ? `${e0} – ${e1}` : e0 || e1 ? `Near ${e0 || e1}` : null;
     const official = nameOf(g), up = hours(g.ascent_time_label), down = hours(g.descent_time_label);
+    const target = clean(g.target_name), title = official && target && !official.includes(target) ? `${target} · ${official}` : official;
     const useOfficial = !part && oUp != null && oDown != null;
     return { id: t.id, src: t.src, tags: g, prof, st, loop, part, trail: true, named: !!official,
       up: useOfficial ? oUp : c.up, down: useOfficial ? oDown : c.down, official: useOfficial,
-      name: (official || auto || `Snowshoe route ${z(st.zBot)}–${z(st.zTop)} m`) + (part ? ' (variant)' : ''),
-      target: clean(g.target_name), targetAlt: num('target_altitude'), ref: clean(g.ref),
+      name: (title || auto || `Snowshoe route ${z(st.zBot)}–${z(st.zTop)} m`) + (part ? ' (variant)' : ''),
+      target, targetAlt: num('target_altitude'), ref: clean(g.ref),
       diff: clean(g.difficulty_en) || clean(g.difficulty_de) || clean(g['piste:difficulty']),
-      time: !part && up ? (down ? `${up} ↑ ${down} ↓` : up) : estimate(st.L, c.up, c.down), timeOfficial: !part && !!up,
+      time: !part && up ? hm(up + (down || 0)) : estimate(st.L, c.up, c.down), timeOfficial: !part && !!up,
       url: clean(g.url_sac_de) && /^https:/.test(g.url_sac_en || g.url_sac_de) ? g.url_sac_en || g.url_sac_de : [g.source_url, g.website].find((u) => /^https?:\/\//.test(u || '')) || null };
   });
   return out.sort((x, y) => y.named - x.named || x.name.localeCompare(y.name, 'de'));

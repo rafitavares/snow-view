@@ -32,7 +32,7 @@ const BASE_SETS = {
 let BASES = {};
 const STEEP = L.tileLayer(WMTS('ch.swisstopo.hangneigung-ueber_30', 'png'), { crossOrigin: 'anonymous', maxNativeZoom: 17, maxZoom: 19, opacity: 0.55 });
 
-// zonas de tranquilidade da fauna: entrar fora dos caminhos permitidos é proibido por lei (multa)
+// zonas de tranquilidade da fauna (algumas recomendadas, outras obrigatórias por lei)
 const WILD = L.tileLayer(WMTS('ch.bafu.wrz-wildruhezonen_portal', 'png'), { crossOrigin: 'anonymous', maxNativeZoom: 18, maxZoom: 19, opacity: 0.6, attribution: 'wildlife zones © FOEN' });
 
 const state = {
@@ -550,7 +550,7 @@ function select(key, id, opts = {}) {
 // enquadra no pedaço do mapa que o painel não cobre
 function fitView(gb, fly) {
   const size = map.getSize(), pr = $('#panel').getBoundingClientRect(), side = pr.width < size.x * 0.7;
-  const tl = L.point(40, 130), br = side ? L.point(size.x - pr.left + 30, 40) : L.point(40, Math.min(size.y - pr.top, size.y - 260) + 20);
+  const tl = L.point(40, side ? 130 : 75), br = side ? L.point(size.x - pr.left + 30, 40) : L.point(40, Math.min(size.y - pr.top, size.y - 260) + 20);
   const a = map.latLngToContainerPoint(gb.getNorthWest()), b = map.latLngToContainerPoint(gb.getSouthEast());
   if (!fly && a.x >= tl.x - 20 && a.y >= tl.y - 20 && b.x <= size.x - br.x + 20 && b.y <= size.y - br.y + 20) return;
   map.flyToBounds(gb, { paddingTopLeft: tl, paddingBottomRight: br, maxZoom: fly ? 16 : map.getZoom(), duration: 0.6 });
@@ -720,14 +720,14 @@ function selectTrail(id, fly) {
   fitView(L.latLngBounds(profLatLngs(t)), fly);
 }
 // escala do Clube Alpino Suíço para raquete de neve
-const WT = { 1: 'easy', 2: 'moderate', 3: 'demanding', 4: 'difficult, alpine', 5: 'very difficult, alpine', 6: 'extremely difficult, alpine' };
+const WT = { 1: 'easy snowshoe hike', 2: 'snowshoe hike', 3: 'difficult snowshoe hike', 4: 'snowshoe tour', 5: 'alpine snowshoe tour', 6: 'challenging alpine snowshoe tour' };
 const trailDiff = (d) => { const m = d.match(/^WT(\d)/); return m ? `${d} · ${WT[m[1]]}` : d; };
 function renderTrail(t) {
   const { st } = t, ch = t.src === 'swisstopo';
   const stat = (v, l) => `<div class="stat"><b>${v}</b><small>${l}</small></div>`;
   const steep = st.max100.pct;
   $('#panelBody').innerHTML = `
-    <div class="p-head"><span class="badge trail">🥾</span><div class="p-title"><h2>${esc(t.name)}</h2><p>${t.target ? `to ${esc(t.target)}${t.targetAlt ? ` (${t.targetAlt} m)` : ''} · ` : ''}snowshoe trail${t.ref ? ' ' + esc(t.ref) : ''}</p></div></div>
+    <div class="p-head"><span class="badge trail">🥾</span><div class="p-title"><h2>${esc(t.name)}</h2><p>${t.target ? `${esc(t.target)}${t.targetAlt ? ` ${t.targetAlt} m` : ''} · ` : ''}snowshoe trail${t.ref ? ' ' + esc(t.ref) : ''}</p></div></div>
     <div class="tags">${t.diff ? `<span class="tag"><i style="background:${TRAIL.color}"></i>${esc(trailDiff(t.diff))}</span>` : ''}<span class="tag">${t.loop ? 'Loop' : 'One way'}</span></div>
     <div class="stats">
       ${stat(fmt.km(st.L), 'length')}${stat(Math.round(t.up) + ' m', t.official ? 'ascent (official)' : 'ascent')}${stat(Math.round(t.down) + ' m', t.official ? 'descent (official)' : 'descent')}
@@ -739,7 +739,7 @@ function renderTrail(t) {
     <ul class="notes">
       ${steep >= 53 ? `<li class="warn">Very steep stretch: ${fmt.dg(steep)} over 100 m. Avalanches mostly start on slopes above 30°.</li>` : ''}
       <li class="warn">Snowshoe trails are not pistes: many are neither groomed nor protected from avalanches. Check the <a href="https://www.slf.ch/en/avalanche-bulletin-and-snow-situation/" target="_blank" rel="noopener">avalanche bulletin</a> and whether the trail is open before you go.</li>
-      ${state.resort.country === 'CH' ? '<li class="info">Stay on the route inside wildlife quiet zones (shaded on the map when that layer is on).</li>' : ''}
+      ${state.resort.country === 'CH' ? '<li class="info">Wildlife quiet zones are shaded on the map when that layer is on. Some are legally binding: inside them, stay on the permitted routes.</li>' : ''}
     </ul>
     ${t.url ? `<p><a class="ext" href="${esc(t.url)}" target="_blank" rel="noopener">Full route description</a></p>` : ''}
     <p class="source">Route: ${ch ? 'swisstopo / Swiss Alpine Club snowshoe routes' : 'OpenStreetMap'}. Altitudes: ${state.dem === 'swisstopo' ? 'swisstopo swissALTI3D' : 'EU-DEM 25 m via Open Topo Data'}.${t.timeOfficial ? '' : ' Time: 3 km/h on the flat, 300 m of climb or 500 m of descent per hour, without breaks.'}</p>`;

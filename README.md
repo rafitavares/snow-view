@@ -28,6 +28,12 @@ Resorts: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybri
   - a wide piste, when the map gives the width.
 
   The filter shows only pistes scoring 70 or more, and there is a Top 10 per resort. Each piste's panel shows the score and the reasons.
+- **Full descents, lift to lift:** nobody starts a run halfway up the mountain. Tap piste 11 and the app shows the whole way down it belongs to, e.g. 10 + 11 + 30: where you leave the lift, every piste on the way and the lift you reach. Profile, slope, score and Top 10 all use the full descent.
+  - If a piste forks, the other ways down are listed too.
+  - "Only section" switches back to the single stretch.
+  - Pistes with no lift at one end (or at both) say so, and an unconnected piste is shown on its own.
+  - With a filter on, the hidden pistes you still need to reach a lift stay on the map as thin dotted lines.
+- **Snowshoe trails:** dashed in pink, with length, climb, time, SAC difficulty (WT1–WT6) and profile. Optional layer with the wildlife quiet zones. Groomed winter walking paths are left out: they are not snowshoe trails.
 - **Favourites:** a starred piste gets a gold outline on the map. There is a favourites list and a "favourites only" filter. Everything is saved on the device.
 - **Official map:** the "Official map" button opens the piste map published by the resort itself (`official` field in `resorts.json`).
 - **Lifts** drawn on the map with their type. Drag lifts are dashed.
@@ -39,6 +45,8 @@ Resorts: **Flims Laax Falera**, **Flumserberg**, **Brunni-Alpthal**, **Hoch-Ybri
 |---|---|
 | Piste and lift routes | [OpenStreetMap](https://www.openstreetmap.org/copyright) (Overpass / API 0.6) |
 | Altitudes (Switzerland) | swisstopo swissALTI3D (profile API `api3.geo.admin.ch`) |
+| Snowshoe trails | swisstopo / Swiss Alpine Club snowshoe routes (non-commercial use is free; commercial use needs permission) and OpenStreetMap |
+| Wildlife quiet zones | Federal Office for the Environment (FOEN) |
 | Altitudes (elsewhere) | EU-DEM 25 m via [Open Topo Data](https://www.opentopodata.org) |
 | Base maps | swisstopo WMTS (Open Government Data); elsewhere OpenTopoMap, OpenStreetMap, Esri World Imagery |
 
@@ -78,9 +86,12 @@ Add an object to `resorts.json`:
 index.html              page
 css/style.css           styles
 js/app.js               map, panel, filters, favourites, search
+js/descents.js          chains pistes into full descents, lift to lift
+js/snowshoe.js          snowshoe trails: selection, names, climb and time
 js/analysis.js          profile maths, classification, snowboard score, texts
 js/builder.js           data fetching (OpenStreetMap + swisstopo / Open Topo Data) and on-device cache
 tools/build-data.mjs    builds data/*.json (run by GitHub Actions)
+tools/test-descents.mjs checks the lift-to-lift rule on a simple example
 resorts.json            list of resorts
 sw.js                   offline support
 ```

@@ -14,6 +14,7 @@ const BOTH_WAYS = ['gondola', 'cable_car', 'mixed_lift', 'funicular']; // també
 const LEVEL = { blue: 1, unknown: 1.5, red: 2, black: 3, yellow: 3.5 };
 
 const STATION_R = 110;   // pista a até 110 m da estação conta como ligada ao teleférico
+const BIG_R = 220;       // estações grandes (gôndola, funicular): anda-se um pouco até a porta
 const END_R = 45;        // ponta de pista a até 45 m de outra pista conta como ligada
 const GAP_R = 400;       // falha no mapa entre dois pedaços da mesma pista
 const CROSS_R = 12;      // pistas que se cruzam no meio
@@ -27,8 +28,8 @@ export function buildNetwork(pieces, lifts, stations = []) {
   const cell = (la, lo) => Math.floor(la / CELL) + ':' + Math.floor(lo / (CELL * 1.45));
   const put = (seg, i) => { const q = seg.prof[i], k = cell(q[2], q[3]); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push([seg, i]); };
   const nearest = (q, lim, skip) => { // ponto mais próximo de cada pista num raio "lim"
-    const best = new Map(), a = Math.floor(q[2] / CELL), b = Math.floor(q[3] / (CELL * 1.45));
-    for (let x = a - 1; x <= a + 1; x++) for (let y = b - 1; y <= b + 1; y++) for (const [seg, i] of grid.get(x + ':' + y) || []) {
+    const best = new Map(), a = Math.floor(q[2] / CELL), b = Math.floor(q[3] / (CELL * 1.45)), w = Math.ceil(lim / 125);
+    for (let x = a - w; x <= a + w; x++) for (let y = b - w; y <= b + w; y++) for (const [seg, i] of grid.get(x + ':' + y) || []) {
       if (seg === skip) continue;
       const g = gap(q, seg.prof[i]);
       if (g <= lim && (!best.has(seg) || g < best.get(seg).g)) best.set(seg, { seg, i, g });
@@ -84,11 +85,11 @@ export function buildNetwork(pieces, lifts, stations = []) {
 
   // --- teleféricos ---
   const liftName = (l) => l.tags.name || null;
-  const near = (g) => nearest(pt(g), STATION_R);
+  const near = (g, kind) => nearest(pt(g), BOTH_WAYS.includes(kind) ? BIG_R : STATION_R);
   for (const l of lifts) {
     const kind = l.tags.aerialway || l.tags.railway;
     if (!l.geom || l.geom.length < 2 || NOT_LIFT.includes(kind)) continue;
-    const a = l.geom[0], b = l.geom.at(-1), na = near(a), nb = near(b);
+    const a = l.geom[0], b = l.geom.at(-1), na = near(a, kind), nb = near(b, kind);
     // altitude da estação = a da pista mais próxima; sem pista por perto vale o sentido do desenho (de baixo para cima)
     const alt = (ns) => ns.length ? ns.reduce((x, y) => (y.g < x.g ? y : x)) : null;
     const za = alt(na), zb = alt(nb);
@@ -99,7 +100,7 @@ export function buildNetwork(pieces, lifts, stations = []) {
     mark(bot, 'bottoms', 0); mark(top, 'tops', 0);
     if (BOTH_WAYS.includes(kind)) mark(top, 'bottoms', 350); // terminar na estação de cima e descer de gôndola
     const mids = stations.filter((s) => gap(pt(s), pt(a)) > 150 && gap(pt(s), pt(b)) > 150 && onLine(pt(s), l.geom) < 25);
-    for (const m of mids) { const n = near(m); mark(n, 'bottoms', 0); mark(n, 'tops', 0); }
+    for (const m of mids) { const n = near(m, kind); mark(n, 'bottoms', 0); mark(n, 'tops', 0); }
   }
 
   // --- travessias quase planas podem ser percorridas nos dois sentidos ---
